@@ -1,32 +1,34 @@
-# React + TypeScript + Vite
+# Boutique
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Petite boutique en ligne réalisée pour apprendre React avec TypeScript et Tailwind CSS.
 
-Currently, two official plugins are available:
+## Fonctionnalités
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Voir le [cahier des charges](./CAHIER-DES-CHARGES.md).
 
-## React Compiler
+## Technologies
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- React 19
+- TypeScript
+- Vite
+- Tailwind CSS 4
+- oxlint et Prettier
 
-## Expanding the Oxlint configuration
+## Installation
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm install
+npm run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Le site s'ouvre sur http://localhost:5173.
+
+## Scripts
+
+| Commande               | Rôle                                               |
+| ---------------------- | -------------------------------------------------- |
+| `npm run dev`          | Lance le serveur de développement                  |
+| `npm run build`        | Vérifie les types et crée la version de production |
+| `npm run lint`         | Vérifie le code avec oxlint                        |
+| `npm run format`       | Formate le code avec Prettier                      |
+| `npm run format:check` | Vérifie le formatage sans rien modifier            |
