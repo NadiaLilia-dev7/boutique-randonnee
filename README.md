@@ -33,5 +33,6 @@ Le site s'ouvre sur http://localhost:5173.
 | `npm run format`       | Formate le code avec Prettier                      |
 | `npm run format:check` | Vérifie le formatage sans rien modifier            |
 
-| ## Crédits
+## Crédits
+
 Photos des produits : [Unsplash](https://unsplash.com)
