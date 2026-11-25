@@ -19,7 +19,7 @@ Créer une petite boutique en ligne pour apprendre React.
 - [x] Ajouter un produit au panier
 - [x] Afficher le panier avec les quantités
 - [x] Retirer un produit du panier
-- [ ] Calculer le total du panier
+- [x] Calculer le total du panier
 - [ ] Créer une barre de navigation
 - [ ] Créer une bannière d'accueil (hero)
 - [ ] Rechercher un produit

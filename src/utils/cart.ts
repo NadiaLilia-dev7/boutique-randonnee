@@ -1,4 +1,5 @@
 import type { CartItem } from "../types/cart";
+import type { Product } from "../types/product";
 
 export function getCartCount(cart: CartItem[]): number {
   return cart.reduce((total, item) => total + item.quantity, 0);
@@ -23,4 +24,16 @@ export function removeItemFromCart(
   productId: number,
 ): CartItem[] {
   return cart.filter((item) => item.productId !== productId);
+}
+
+export function getCartTotal(cart: CartItem[], products: Product[]): number {
+  return cart.reduce((total, item) => {
+    const product = products.find((p) => p.id === item.productId);
+
+    if (!product) {
+      return total;
+    }
+
+    return total + product.priceInCents * item.quantity;
+  }, 0);
 }
