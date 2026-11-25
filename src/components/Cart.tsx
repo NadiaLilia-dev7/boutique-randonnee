@@ -1,3 +1,4 @@
+import { products } from "../data/products";
 import type { CartItem } from "../types/cart";
 
 interface CartProps {
@@ -11,11 +12,19 @@ function Cart({ cart }: CartProps) {
 
   return (
     <ul className="mt-4 space-y-2">
-      {cart.map((item) => (
-        <li key={item.productId}>
-          Produit {item.productId} × {item.quantity}
-        </li>
-      ))}
+      {cart.map((item) => {
+        const product = products.find((p) => p.id === item.productId);
+
+        if (!product) {
+          return null;
+        }
+
+        return (
+          <li key={item.productId}>
+            {product.name} × {item.quantity}
+          </li>
+        );
+      })}
     </ul>
   );
 }
