@@ -32,3 +32,6 @@ Le site s'ouvre sur http://localhost:5173.
 | `npm run lint`         | Vérifie le code avec oxlint                        |
 | `npm run format`       | Formate le code avec Prettier                      |
 | `npm run format:check` | Vérifie le formatage sans rien modifier            |
+
+| ## Crédits
+Photos des produits : [Unsplash](https://unsplash.com)

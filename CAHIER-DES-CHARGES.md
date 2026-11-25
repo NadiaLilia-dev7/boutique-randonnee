@@ -15,7 +15,7 @@ Créer une petite boutique en ligne pour apprendre React.
 
 ## Fonctionnalités
 
-- [ ] Afficher les produits sous forme de cartes, avec image, nom et prix
+- [x] Afficher les produits sous forme de cartes, avec image, nom et prix
 - [ ] Ajouter un produit au panier
 - [ ] Afficher le panier avec les quantités
 - [ ] Retirer un produit du panier
