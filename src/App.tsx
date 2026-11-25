@@ -2,13 +2,13 @@ import { useState } from "react";
 import ProductCard from "./components/ProductCard";
 import { products } from "./data/products";
 import type { CartItem } from "./types/cart";
-import { getCartCount } from "./utils/cart";
+import { addItemToCart, getCartCount } from "./utils/cart";
 
 function App() {
   const [cart, setCart] = useState<CartItem[]>([]);
 
   function addToCart(productId: number) {
-    setCart([...cart, { productId: productId, quantity: 1 }]);
+    setCart(addItemToCart(cart, productId));
   }
   const cartCount = getCartCount(cart);
 
