@@ -17,3 +17,10 @@ export function addItemToCart(cart: CartItem[], productId: number): CartItem[] {
   }
   return [...cart, { productId: productId, quantity: 1 }];
 }
+
+export function removeItemFromCart(
+  cart: CartItem[],
+  productId: number,
+): CartItem[] {
+  return cart.filter((item) => item.productId !== productId);
+}

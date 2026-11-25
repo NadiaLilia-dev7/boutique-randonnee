@@ -3,9 +3,10 @@ import type { CartItem } from "../types/cart";
 
 interface CartProps {
   cart: CartItem[];
+  onRemoveFromCart: (productId: number) => void;
 }
 
-function Cart({ cart }: CartProps) {
+function Cart({ cart, onRemoveFromCart }: CartProps) {
   if (cart.length === 0) {
     return <p className="mt-4 text-gray-700">Ton panier est vide.</p>;
   }
@@ -20,8 +21,20 @@ function Cart({ cart }: CartProps) {
         }
 
         return (
-          <li key={item.productId}>
-            {product.name} × {item.quantity}
+          <li
+            key={item.productId}
+            className="flex items-center justify-between"
+          >
+            <span>
+              {product.name} × {item.quantity}
+            </span>
+            <button
+              type="button"
+              onClick={() => onRemoveFromCart(item.productId)}
+              className="text-sm text-red-600 hover:underline"
+            >
+              Retirer
+            </button>
           </li>
         );
       })}
