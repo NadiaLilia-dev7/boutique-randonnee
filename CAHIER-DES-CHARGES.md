@@ -1,9 +1,8 @@
 # Cahier des charges : Boutique
 
-
 ## Objectif
 
-Créer une petite boutique en ligne pour apprendre React.
+Créer une boutique en ligne de matériel de randonnée.
 
 ## Technologies
 

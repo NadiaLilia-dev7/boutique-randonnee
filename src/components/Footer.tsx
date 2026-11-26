@@ -41,7 +41,8 @@ function Footer() {
       </div>
       <div className="border-t border-brand-900">
         <p className="mx-auto max-w-6xl px-4 py-4 text-sm text-stone-400 sm:px-8">
-          © {currentYear} Boutique. Projet d'apprentissage, aucun paiement réel.
+          © {currentYear} Boutique. Projet de démonstration, aucun paiement
+          réel.
         </p>
       </div>
     </footer>
