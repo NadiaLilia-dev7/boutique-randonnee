@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Route, Routes } from "react-router";
 import Footer from "./components/Footer";
 import NavBar from "./components/NavBar";
@@ -6,9 +6,13 @@ import CartPage from "./pages/CartPage";
 import HomePage from "./pages/HomePage";
 import type { CartItem } from "./types/cart";
 import { addItemToCart, getCartCount, removeItemFromCart } from "./utils/cart";
+import { loadCart, saveCart } from "./utils/cartStorage";
 
 function App() {
-  const [cart, setCart] = useState<CartItem[]>([]);
+  const [cart, setCart] = useState<CartItem[]>(loadCart);
+  useEffect(() => {
+    saveCart(cart);
+  }, [cart]);
 
   function addToCart(productId: number) {
     setCart(addItemToCart(cart, productId));

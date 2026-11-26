@@ -1,8 +1,5 @@
 # Cahier des charges : Boutique
 
-## Projet d'exemple
-
-[react-shopping-cart](https://github.com/nitinkushwah627-lang/react-shopping-cart), utilisé comme référence, sans le recopier.
 
 ## Objectif
 
@@ -26,7 +23,7 @@ Créer une petite boutique en ligne pour apprendre React.
 - [x] Créer une bannière d'accueil (hero)
 - [x] Rechercher un produit
 - [x] Rendre la boutique jolie avec Tailwind
-- [ ] Garder le panier quand on recharge la page
+- [x] Garder le panier quand on recharge la page
 - [x] Ajouter un pied de page (footer)
 
 ## Hors projet
