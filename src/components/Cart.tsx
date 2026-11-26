@@ -1,6 +1,6 @@
 import { products } from "../data/products";
 import type { CartItem } from "../types/cart";
-import { getCartTotal } from "../utils/cart";
+import { getCartTotal, getLineTotal } from "../utils/cart";
 import { formatPrice } from "../utils/formatPrice";
 
 interface CartProps {
@@ -30,7 +30,8 @@ function Cart({ cart, onRemoveFromCart }: CartProps) {
               className="flex items-center justify-between"
             >
               <span>
-                {product.name} × {item.quantity}
+                {product.name} × {item.quantity}:{" "}
+                {formatPrice(getLineTotal(product, item.quantity))}
               </span>
               <button
                 type="button"

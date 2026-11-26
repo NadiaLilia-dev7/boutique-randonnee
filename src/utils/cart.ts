@@ -26,6 +26,10 @@ export function removeItemFromCart(
   return cart.filter((item) => item.productId !== productId);
 }
 
+export function getLineTotal(product: Product, quantity: number): number {
+  return product.priceInCents * quantity;
+}
+
 export function getCartTotal(cart: CartItem[], products: Product[]): number {
   return cart.reduce((total, item) => {
     const product = products.find((p) => p.id === item.productId);
@@ -34,6 +38,6 @@ export function getCartTotal(cart: CartItem[], products: Product[]): number {
       return total;
     }
 
-    return total + product.priceInCents * item.quantity;
+    return total + getLineTotal(product, item.quantity);
   }, 0);
 }
