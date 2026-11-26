@@ -25,8 +25,9 @@ Créer une petite boutique en ligne pour apprendre React.
 - [x] Créer une barre de navigation
 - [x] Créer une bannière d'accueil (hero)
 - [x] Rechercher un produit
-- [ ] Rendre la boutique jolie avec Tailwind
+- [x] Rendre la boutique jolie avec Tailwind
 - [ ] Garder le panier quand on recharge la page
+- [x] Ajouter un pied de page (footer)
 
 ## Hors projet
 

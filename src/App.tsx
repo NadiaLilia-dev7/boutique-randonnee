@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Route, Routes } from "react-router";
+import Footer from "./components/Footer";
 import NavBar from "./components/NavBar";
 import CartPage from "./pages/CartPage";
 import HomePage from "./pages/HomePage";
@@ -20,9 +21,9 @@ function App() {
   const cartCount = getCartCount(cart);
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="flex min-h-screen flex-col bg-stone-50 text-stone-900">
       <NavBar cartCount={cartCount} />
-      <main className="mx-auto max-w-6xl p-8">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-8">
         <Routes>
           <Route path="/" element={<HomePage onAddToCart={addToCart} />} />
           <Route
@@ -31,6 +32,7 @@ function App() {
           />
         </Routes>
       </main>
+      <Footer />
     </div>
   );
 }

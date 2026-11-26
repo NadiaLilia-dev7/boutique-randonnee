@@ -8,8 +8,8 @@ interface CartPageProps {
 
 function CartPage({ cart, onRemoveFromCart }: CartPageProps) {
   return (
-    <section className="rounded-lg bg-white p-6 shadow-sm">
-      <h1 className="text-3xl font-bold text-gray-900">Mon panier</h1>
+    <section className="mx-auto max-w-3xl rounded-2xl bg-white p-6 shadow-sm ring-1 ring-stone-200 sm:p-8">
+      <h1 className="text-3xl font-bold text-stone-900">Mon panier</h1>
       <Cart cart={cart} onRemoveFromCart={onRemoveFromCart} />
     </section>
   );
