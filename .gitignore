@@ -22,3 +22,10 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Local configuration and secrets
+.env
+
+
+# Prisma client, rebuilt by "npx prisma generate"
+server/src/generated/
