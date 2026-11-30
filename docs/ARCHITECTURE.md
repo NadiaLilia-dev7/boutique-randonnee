@@ -10,17 +10,17 @@ Légende : ✅ fait · ⏳ prévu
 
 Le front React affiche le catalogue et gère le panier. Aujourd'hui, il lit ses produits dans `src/data/products.ts`. Le serveur va les lui fournir par une API REST, depuis une base PostgreSQL.
 
-| Rôle                                                    | Outil                              | Version | État |
-| ------------------------------------------------------- | ---------------------------------- | ------- | ---- |
-| Environnement d'exécution                               | Node.js                            | 24      | ✅   |
-| Serveur HTTP                                            | Express                            | 5.3.0   | ✅   |
-| Langage, vérification des types                         | TypeScript (`tsc`)                 | 7.0.2   | ✅   |
-| Lancement en développement, rechargement automatique    | tsx                                | 4.23.15 | ✅   |
-| Base de données                                         | PostgreSQL, dans Docker Compose    | 17.12   | ✅   |
-| Accès à la base, migrations, données de départ (_seed_) | Prisma (avec `@prisma/adapter-pg`) | 7.10.1  | ✅   |
-| Validation des entrées et de la configuration           | Zod                                | —       | ⏳   |
-| Sécurité HTTP                                           | Helmet, CORS                       | —       | ⏳   |
-| Tests                                                   | Vitest, Supertest                  | —       | ⏳   |
+| Rôle                                                    | Outil                              | Version | État                          |
+| ------------------------------------------------------- | ---------------------------------- | ------- | ----------------------------- |
+| Environnement d'exécution                               | Node.js                            | 24      | ✅                            |
+| Serveur HTTP                                            | Express                            | 5.3.0   | ✅                            |
+| Langage, vérification des types                         | TypeScript (`tsc`)                 | 7.0.2   | ✅                            |
+| Lancement en développement, rechargement automatique    | tsx                                | 4.23.15 | ✅                            |
+| Base de données                                         | PostgreSQL, dans Docker Compose    | 17.12   | ✅                            |
+| Accès à la base, migrations, données de départ (_seed_) | Prisma (avec `@prisma/adapter-pg`) | 7.10.1  | ✅                            |
+| Validation des entrées et de la configuration           | Zod                                | 4.6.7   | ✅ configuration · ⏳ entrées |
+| Sécurité HTTP                                           | Helmet                             | 8.3.0   | ✅                            |
+| Tests                                                   | Vitest, Supertest                  | —       | ⏳                            |
 
 ---
 
@@ -31,7 +31,7 @@ Aujourd'hui, en développement, le front et l'API tournent sur la machine, chacu
 ```text
 Navigateur
 ├── http://localhost:5173 → Vite : le front       (npm run dev, depuis boutique/)
-└── http://localhost:3000 → Express : l'API      (npm run dev, depuis boutique/server/)
+└── http://127.0.0.1:3000 → Express : l'API      (npm run dev, depuis boutique/server/)
 
 Docker, projet « boutique » (docker compose up -d, depuis boutique/)
 └── service db : PostgreSQL 17.12 → publié sur 127.0.0.1:5434 de la machine
@@ -68,7 +68,13 @@ boutique/
     │   └── seed.ts              enregistre ces produits dans la base
     ├── node_modules/            bibliothèques installées (jamais dans Git)
     └── src/
-        ├── index.ts             le point de départ : crée l'application, déclare les routes, démarre le serveur
+        ├── index.ts             le point de départ : démarre le serveur
+        ├── app.ts               l'application Express : branche les routes sur leurs adresses
+        ├── config.ts            vérifie la configuration (HOST, PORT, DATABASE_URL) avec Zod
+        ├── middlewares/errors.ts les réponses d'erreur : 404 et 500 en JSON
+        ├── prisma.ts            le client Prisma, unique pour toute l'API
+        ├── routes/products.ts   les URL des produits : reçoit la requête, envoie la réponse
+        ├── services/products.ts les lectures des produits dans la base
         └── generated/prisma/    client Prisma, fabriqué par npm run db:generate (jamais dans Git)
 ```
 
@@ -81,24 +87,47 @@ boutique/
 | Méthode | URL                 | Réponse                                                                                   | État                             |
 | ------- | ------------------- | ----------------------------------------------------------------------------------------- | -------------------------------- |
 | GET     | `/api/health`       | `200` `{"status":"ok"}`                                                                   | ✅ vérifie que le serveur répond |
-| GET     | `/api/products`     | `200` avec la liste des produits                                                          | ⏳                               |
-| GET     | `/api/products/:id` | `200` avec le produit, `404` s'il n'existe pas, `400` si l'id n'est pas un entier positif | ⏳                               |
+| GET     | `/api/products`     | `200` avec la liste des produits                                                          | ✅                               |
+| GET     | `/api/products/:id` | `200` avec le produit, `404` s'il n'existe pas, `400` si l'id n'est pas un entier positif | ✅                               |
 
-- Une URL inconnue reçoit une réponse `404` d'Express.
+- Une URL inconnue reçoit `404` `{"error":"Not found"}`.
+- Une adresse illisible, comme `/api/products/%E0%A4%A`, reçoit `400` `{"error":"Invalid request"}`.
+- Une erreur inattendue (base arrêtée, par exemple) reçoit `500` `{"error":"Internal server error"}`. Le détail n'est écrit que dans le terminal du serveur.
 - Toutes les routes commencent par `/api` : une route de l'API ne se confond jamais avec une page du front, comme `/panier`.
 
 ---
 
 ## 5. Cartographie : qui est défini où, et qui l'appelle
 
-### `server/src/index.ts` : le point de départ
+### `server/src/index.ts` et `server/src/app.ts` : démarrer et assembler
 
-| Nom                           | Appelé par                                          | Pourquoi il existe                                                                                      |
-| ----------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `app`                         | `index.ts` (`app.get`, `app.listen`)                | L'application Express : elle reçoit les requêtes et les transmet à la bonne route.                      |
-| `port`                        | `app.listen` et le message de démarrage             | Le numéro du port, écrit une seule fois. ⏳ Il sera lu dans le `.env`.                                  |
-| fonction de `GET /api/health` | **Express**, quand une requête arrive sur cette URL | Répond `{"status":"ok"}` avec `res.json(...)`.                                                          |
-| `app.listen(port, …)`         | **tsx**, quand `npm run dev` lance le fichier       | Démarre le serveur. La fonction passée en second affiche `API listening on …` une fois le serveur prêt. |
+| Nom                                                    | Appelé par                                          | Pourquoi il existe                                                                                                                                                                                                                                          |
+| ------------------------------------------------------ | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app` (`app.ts`)                                       | `index.ts` ; ⏳ les tests                           | L'application Express, avec ses routes. Séparée du démarrage : les tests l'importeront sans lancer de serveur.                                                                                                                                              |
+| `app.get("/api/health", …)`                            | **Express**, quand une requête arrive sur cette URL | Répond `{"status":"ok"}` avec `res.json(...)`.                                                                                                                                                                                                              |
+| `app.use("/api/products", productsRouter)`             | `app.ts`                                            | Branche les routes des produits sur leur adresse.                                                                                                                                                                                                           |
+| `app.use(helmet())` (`app.ts`)                         | **Express**, en premier                             | Ajoute des en-têtes de sécurité à toutes les réponses et retire `X-Powered-By`.                                                                                                                                                                             |
+| `notFoundHandler` (`middlewares/errors.ts`)            | **Express**, après les routes                       | Répond `404` en JSON quand aucune route ne correspond.                                                                                                                                                                                                      |
+| `errorHandler` (`middlewares/errors.ts`)               | **Express**, en dernier                             | Répond en JSON à une erreur inattendue, sans détail interne. Express le reconnaît à ses quatre paramètres. Une erreur du visiteur (400 à 499) garde son code ; les autres deviennent `500` et sont écrites dans le terminal.                                |
+| `app.listen(config.PORT, config.HOST, …)` (`index.ts`) | **tsx**, quand `npm run dev` lance le fichier       | Démarre le serveur sur l'adresse et le port vérifiés par `config.ts`. Express 5 donne l'erreur éventuelle (port déjà pris) à la fonction passée en dernier : elle la relance avec `throw`, sinon le serveur afficherait `API listening` sans avoir démarré. |
+
+### Les produits : route, service, client Prisma
+
+| Nom                                       | Appelé par             | Pourquoi il existe                                                                                                                                                                                                                                                                                 |
+| ----------------------------------------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `productsRouter` (`routes/products.ts`)   | `app.ts`               | Les URL des produits. La route reçoit la requête et envoie la réponse ; elle ne touche jamais à la base.                                                                                                                                                                                           |
+| `getProducts` (`services/products.ts`)    | `productsRouter`       | Lit tous les produits, triés par `id` : sans tri, PostgreSQL ne garantit aucun ordre.                                                                                                                                                                                                              |
+| `idSchema` (`routes/products.ts`)         | la route `/:id`        | La règle de l'`id` de l'URL, qui arrive toujours en texte : Zod le transforme en nombre et refuse tout ce qui n'est pas un entier de 1 à 2147483647 (le maximum d'un `INTEGER` de PostgreSQL) avec un `400`. Sans ce maximum, un `id` trop grand ferait échouer la requête, donc une erreur `500`. |
+| `getProductById` (`services/products.ts`) | la route `/:id`        | Cherche un produit par sa clé primaire. Renvoie `null` s'il n'existe pas : la route répond alors `404`.                                                                                                                                                                                            |
+| `prisma` (`prisma.ts`)                    | `services/products.ts` | Le client Prisma, unique : chaque client ouvre ses propres connexions, et PostgreSQL en accepte un nombre limité.                                                                                                                                                                                  |
+
+### `server/src/config.ts` : la configuration vérifiée
+
+| Nom         | Utilisé par             | Pourquoi il existe                                                                                                                                                           |
+| ----------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `envSchema` | `config.ts`             | Les règles de Zod : `HOST` est une adresse IPv4, `PORT` un entier de 1 à 65535 (transformé de texte en nombre), `DATABASE_URL` une adresse `postgres://` ou `postgresql://`. |
+| `result`    | `config.ts`             | Le résultat de la vérification de `process.env`. En cas d'échec, une erreur `Invalid configuration` nomme chaque variable fausse, sans afficher sa valeur.                   |
+| `config`    | `index.ts`, `prisma.ts` | Les valeurs vérifiées. C'est le seul fichier de `src/` qui lit `process.env`.                                                                                                |
 
 ### `server/prisma.config.ts` et `server/prisma/schema.prisma`
 
@@ -107,7 +136,7 @@ boutique/
 | `envFile`             | `prisma.config.ts`                            | Chemin du `.env` de `boutique/`, calculé à partir de ce fichier (`import.meta.url`) et non du dossier courant. S'il existe, `process.loadEnvFile` le charge ; dans Docker, il n'existera pas. |
 | `env("DATABASE_URL")` | **Prisma** (`generate`, `migrate`, `db seed`) | L'adresse de la base. Si la variable manque, Prisma s'arrête avec un message qui la nomme.                                                                                                    |
 | `generator client`    | `npm run db:generate`                         | Écrit le client TypeScript dans `src/generated/prisma`. Ses imports internes finissent par `.js` : compatible avec le build `tsc` vers `dist/` (vérifié).                                     |
-| `model Product`       | la migration, le _seed_, ⏳ les services      | La table `products` : `id` (entier, donné par PostgreSQL), `name`, `priceInCents`, `image`, tous obligatoires. Mêmes champs que le type `Product` du front.                                   |
+| `model Product`       | la migration, le _seed_, les services         | La table `products` : `id` (entier, donné par PostgreSQL), `name`, `priceInCents`, `image`, tous obligatoires. Mêmes champs que le type `Product` du front.                                   |
 | `@@map`, `@map`       | PostgreSQL                                    | Dans le code : `Product`, `priceInCents`. Dans la base : `products`, `price_in_cents`, en minuscules et `snake_case`, la convention SQL (pas de guillemets à écrire dans `psql`).             |
 
 ### `server/prisma/seed.ts` et `server/prisma/products.ts`
@@ -116,30 +145,40 @@ boutique/
 | ----------------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `products`              | `seed.ts`                            | Les 12 produits, copiés de `src/data/products.ts` avec les mêmes `id`. ⏳ Le fichier du front sera supprimé à l'étape 5 : celui-ci restera la seule source.                                                            |
 | `connectionString`      | `adapter`                            | L'adresse de la base. Si elle manque, le script s'arrête avec `DATABASE_URL is not set`, avant toute connexion : sans adresse, le pilote essaierait celle par défaut, `localhost:5432`, donc peut-être une autre base. |
-| `adapter`, `prisma`     | `seed.ts`                            | Le pilote PostgreSQL et le client Prisma de ce script. ⏳ L'API aura sa propre instance, unique.                                                                                                                       |
+| `adapter`, `prisma`     | `seed.ts`                            | Le pilote PostgreSQL et le client Prisma de ce script. L'API a le sien, dans `src/prisma.ts`.                                                                                                                          |
 | `prisma.product.upsert` | la boucle de `seed.ts`               | Met à jour le produit si son `id` existe, le crée sinon : relancer le script ne crée pas de doublons.                                                                                                                  |
 | `setval(…)`             | `seed.ts`, une fois, après la boucle | Le script donne lui-même les `id` de 1 à 12, donc le compteur de PostgreSQL n'avance pas. `setval` le règle sur le plus grand `id` : le prochain produit aura le 13. Prisma n'a pas d'équivalent, d'où `$executeRaw`.  |
 | `prisma.$disconnect`    | `finally`                            | Ferme la connexion, que le script réussisse ou échoue.                                                                                                                                                                 |
 
-### Deux pièges de lecture
+### Trois pièges de lecture
 
 1. **La fonction d'une route n'est appelée nulle part dans le code.** C'est Express qui l'appelle quand une requête arrive sur son URL.
 2. **En Express, c'est `res.json(...)` qui envoie la réponse.** Un `return` seul n'envoie rien : le navigateur attendrait une réponse qui ne vient jamais.
+3. **L'ordre des lignes d'`app.ts` compte.** Express les parcourt de haut en bas : Helmet d'abord, les routes ensuite, les erreurs à la fin.
 
 ---
 
 ## 6. Le trajet d'une requête
 
 ```text
-Navigateur : GET http://localhost:3000/api/health
- → Express reçoit la requête                       server/src/index.ts (app)
+Navigateur : GET http://127.0.0.1:3000/api/health
+ → Express reçoit la requête                       server/src/app.ts (app)
  → il cherche la route GET /api/health             app.get("/api/health", …)
  → il appelle sa fonction
      → res.json({ status: "ok" })                  envoie 200 et le JSON
  ← Navigateur : {"status":"ok"}
 ```
 
-⏳ Le trajet complet (route → service → Prisma → PostgreSQL) sera décrit avec les routes des produits.
+```text
+Navigateur : GET http://127.0.0.1:3000/api/products
+ → Express trouve le routeur des produits          server/src/app.ts (app.use)
+ → il appelle la fonction de la route "/"          server/src/routes/products.ts
+     → getProducts()                               server/src/services/products.ts
+         → prisma.product.findMany(…)              server/src/prisma.ts
+             → PostgreSQL : SELECT … ORDER BY id   table products
+     → res.json(products)                          envoie 200 et le JSON
+ ← Navigateur : [{"id":1,"name":…,"priceInCents":4900,"image":…}, …]
+```
 
 ---
 
@@ -153,21 +192,23 @@ Les valeurs propres à une machine sont dans `.env`, à la racine de `boutique/`
 | `POSTGRES_PASSWORD` | `docker-compose.yml` (création de la base)                | Son mot de passe, généré avec `openssl rand -hex 24`                                           |
 | `POSTGRES_DB`       | `docker-compose.yml` (création de la base, `healthcheck`) | Le nom de la base                                                                              |
 | `POSTGRES_PORT`     | `docker-compose.yml` (port publié)                        | Le port de la machine qui mène à la base (`5434`)                                              |
-| `DATABASE_URL`      | `server/prisma.config.ts` ; ⏳ le serveur                 | L'adresse complète de la base, pour Prisma : `postgresql://boutique:…@127.0.0.1:5434/boutique` |
+| `DATABASE_URL`      | `server/prisma.config.ts`, `server/src/config.ts`         | L'adresse complète de la base, pour Prisma : `postgresql://boutique:…@127.0.0.1:5434/boutique` |
+| `HOST`              | `server/src/config.ts`                                    | L'adresse sur laquelle l'API écoute                                                            |
+| `PORT`              | `server/src/config.ts`                                    | Le port de l'API (`3000`)                                                                      |
 
 - **Le mot de passe apparaît deux fois** dans `.env` : dans `POSTGRES_PASSWORD` et dans `DATABASE_URL`. C'est la méthode standard de Prisma, choisie plutôt que de fabriquer l'adresse dans le code. Pour le changer : les deux lignes, et PostgreSQL. ⏳ Dans Docker, Compose fabriquera `DATABASE_URL` à partir des `POSTGRES_*`.
 - `DATABASE_URL` vise `127.0.0.1`, comme le port publié dans `docker-compose.yml`, et non `localhost`, qui peut désigner l'adresse IPv6 `::1` sur certaines machines.
 - Docker Compose lit le `.env` de son dossier et remplace chaque `${...}` de `docker-compose.yml` par sa valeur : le mot de passe n'est jamais écrit dans un fichier suivi par Git.
-- **Ces variables ne servent qu'au premier démarrage**, quand le volume est vide et que PostgreSQL crée la base. Changer le mot de passe dans `.env` ensuite ne change rien dans la base : il faut aussi le changer dans PostgreSQL.
+- **`POSTGRES_USER`, `POSTGRES_PASSWORD` et `POSTGRES_DB` ne créent la base qu'au premier démarrage**, quand le volume est vide et que PostgreSQL crée la base. Changer le mot de passe dans `.env` ensuite ne change rien dans la base : il faut aussi le changer dans PostgreSQL.
 - Le mot de passe est en hexadécimal (`0-9`, `a-f`) : sans `@`, `:` ou `/`, il ne casse pas l'adresse de connexion que Prisma utilisera.
 - Vite lit aussi le `.env` de `boutique/`, mais il ne transmet au navigateur que les variables qui commencent par `VITE_`. Les variables `POSTGRES_*` ne quittent donc jamais la machine.
 
-**Le serveur Express :** aucune configuration pour l'instant. Le port `3000` est écrit dans `index.ts`, et le serveur écoute sur toutes les adresses de la machine.
+**Le serveur Express :**
 
-**⏳ Prévu :**
-
-- `PORT`, `HOST` et `DATABASE_URL` seront lues dans le `.env` et vérifiées par Zod au démarrage. S'il en manque une, ou si elle est invalide, le serveur refuse de démarrer, avec un message qui la nomme sans afficher sa valeur.
-- `HOST` vaudra `127.0.0.1` en local : seule la machine de développement peut joindre l'API. Dans Docker, il vaudra `0.0.0.0` : le conteneur doit accepter les requêtes que Docker lui transmet, et le port reste publié sur `127.0.0.1` seulement.
+- `npm run dev` charge `.env` avec l'option `--env-file=../.env` de Node, sans bibliothèque supplémentaire. `config.ts` vérifie ensuite `HOST`, `PORT` et `DATABASE_URL` au démarrage. S'il en manque une, ou si elle est invalide, le serveur refuse de démarrer.
+- Le `.env` est lu au démarrage : après l'avoir modifié, il faut relancer `npm run dev`.
+- `HOST` vaut `127.0.0.1` en local : seule la machine de développement peut joindre l'API. ⏳ Dans Docker, il vaudra `0.0.0.0` : le conteneur doit accepter les requêtes que Docker lui transmet, et le port reste publié sur `127.0.0.1` seulement.
+- Dans Docker, les variables seront fournies par Compose : `config.ts` ne changera pas.
 - Les secrets sont générés (`openssl rand …`), jamais inventés.
 
 ---
@@ -201,6 +242,8 @@ npx prisma migrate status                            # compare les migrations du
 - **`tsconfig.build.json`**, à créer avec le build de production (étape 7) : `tsconfig.json` vérifie aussi `prisma/` et `prisma.config.ts`, donc un build avec ce fichier écrirait `dist/src/index.js` au lieu de `dist/index.js` (vérifié). Celui du build ne prendra que `src/`.
 - **`prisma generate` échoue si `DATABASE_URL` est absente**, parce que `prisma.config.ts` la demande avec `env(…)`, alors que la génération ne se connecte pas à la base. À prévoir dans l'image Docker et dans l'intégration continue, où il n'y a pas de `.env`.
 - **`prisma` est dans les `devDependencies`**, alors que les migrations lancées au démarrage du conteneur en ont besoin. À régler à l'étape 7.
+- **`--env-file-if-exists`** à la place de `--env-file` dans le script `dev`, quand il servira dans Docker : `--env-file` échoue si le fichier manque, et le conteneur n'aura pas de `.env`.
+- **Pas de CORS pour l'instant :** le proxy de Vite en développement, puis nginx en production, donneront au front et à l'API la même origine, donc le navigateur n'en a pas besoin. À revoir à la mise en ligne, si les deux sont hébergés séparément.
 - **Contrainte `CHECK (price_in_cents >= 0)`** sur la table `products`, par une migration, au plus tard avant les commandes : la base refusera elle-même un prix négatif.
 
 ---
@@ -222,7 +265,7 @@ npm install
 npm run db:generate    # le client Prisma n'est pas dans Git : on le refait
 npm run db:migrate     # crée les tables
 npm run db:seed        # enregistre les 12 produits
-npm run dev            # http://localhost:3000/api/health → {"status":"ok"}
+npm run dev            # http://127.0.0.1:3000/api/health → {"status":"ok"}
 ```
 
 **Piège :** le front et le serveur ont tous les deux un script `dev`. C'est le dossier où l'on se trouve qui décide : dans `boutique/`, `npm run dev` lance Vite ; dans `boutique/server/`, il lance l'API.
@@ -267,15 +310,17 @@ npm run format         # Prettier, sur le front et sur le serveur
 - **Secrets :** générés (`openssl rand -hex 24`), jamais inventés ; `.env` ignoré par Git avant sa création ; seul `.env.example`, sans secret, est publié.
 - **Prisma :** versions stables exactes, identiques pour les trois paquets ; faille d'une dépendance corrigée par `overrides` plutôt qu'en redescendant de version ; code généré hors de Git (ignoré avant d'être créé) ; configuration vérifiée au lancement (`env("DATABASE_URL")`) ; migration relue avant d'être appliquée.
 - **_Seed_ :** peut être relancé sans doublons (`upsert`) ; s'arrête avant toute connexion si l'adresse de la base manque.
+- **Configuration vérifiée au démarrage** avec Zod, à un seul endroit : le serveur ne démarre pas avec une configuration fausse, et l'erreur n'affiche jamais de valeur.
+- **Une responsabilité par fichier :** `index.ts` démarre, `app.ts` assemble, les routes répondent, les services lisent la base, `prisma.ts` tient la connexion.
+- **Erreurs gérées à un seul endroit**, en JSON, sans jamais renvoyer de détail interne au client.
+- **Helmet** : en-têtes de sécurité, et `X-Powered-By: Express` retiré.
+- **API joignable seulement depuis la machine** en développement (`HOST=127.0.0.1`).
 - **Scripts npm `db:…`** : les commandes de la base sont visibles dans `package.json`.
 
 ### ⏳ Prévues
 
-- **Une responsabilité par fichier :** `app.ts` crée et assemble l'application (les tests Supertest l'importent sans démarrer de serveur), `index.ts` la démarre, puis les routes, les services et l'accès à la base (Prisma) chacun dans leur fichier.
 - **Production :** `tsc` compile `src/` vers `dist/`, et Docker lance `node dist/index.js`. C'est pour ça que les imports relatifs s'écrivent avec `.js` (`import { app } from "./app.js"`), même quand le fichier s'appelle `app.ts` : c'est le nom qu'il aura une fois compilé. La compatibilité avec le client Prisma sera vérifiée à son installation.
-- **Validation de tout ce qui entre** (paramètres d'URL, corps des requêtes) et de la configuration, avec Zod.
-- **Erreurs gérées à un seul endroit** (un _middleware_ d'erreur), avec les bons codes HTTP (`200`, `201`, `400`, `404`, `500`), sans jamais renvoyer de détail interne au client.
-- **Sécurité de base :** Helmet (en-têtes de sécurité ; retire aussi `X-Powered-By: Express`), CORS limité à l'origine du front, ports Docker publiés sur `127.0.0.1` seulement.
+- **Validation de tout ce qui entre**, avec Zod : fait pour les paramètres d'URL, à faire pour le corps des requêtes (commandes).
 - **Prix en centimes**, en nombres entiers. Pour les commandes, le serveur recalcule lui-même le total : il ne fait jamais confiance à un prix envoyé par le navigateur.
 - **Chaque route a ses tests.**
 
@@ -292,7 +337,13 @@ Chaque étape met à jour ce document.
   - [x] première migration, relue avant d'être appliquée
   - [x] _seed_ des 12 produits, avec les mêmes `id` que `src/data/products.ts`
   - [x] typecheck étendu à `prisma/` et `prisma.config.ts`
-- [ ] **4. Les routes des produits** : d'abord une seule instance du client Prisma pour l'API, avec la configuration vérifiée par Zod ; `GET /api/products` et `GET /api/products/:id` (`404` si l'id n'existe pas) ; `app.ts` et `index.ts` séparés ; routes, services, Prisma ; _middleware_ d'erreur central ; Zod pour les paramètres et pour la configuration (`PORT`, `HOST`, `DATABASE_URL`) ; Helmet et CORS
+- [x] **4. Les routes des produits** : d'abord une seule instance du client Prisma pour l'API, avec la configuration vérifiée par Zod ; `GET /api/products` et `GET /api/products/:id` (`404` si l'id n'existe pas) ; `app.ts` et `index.ts` séparés ; routes, services, Prisma ; _middleware_ d'erreur central ; Zod pour les paramètres et pour la configuration (`PORT`, `HOST`, `DATABASE_URL`) ; Helmet
+  - [x] configuration vérifiée par Zod (`HOST`, `PORT`, `DATABASE_URL`)
+  - [x] une seule instance du client Prisma
+  - [x] `app.ts` et `index.ts` séparés
+  - [x] `GET /api/products` : route et service
+  - [x] `GET /api/products/:id` : `200`, `400`, `404`
+  - [x] erreurs gérées à un seul endroit, et Helmet
 - [ ] **5. Le front lit les produits depuis l'API**, avec des états de chargement, d'erreur et de liste vide ; proxy Vite (`/api` vers `localhost:3000`) en développement ; `src/data/products.ts` supprimé à la fin
 - [ ] **6. Les tests** (Vitest et Supertest) sur une base de test dédiée
 - [ ] **7. L'API dans Docker** : `Dockerfile` (image en version exacte, utilisateur sans droits d'administration, build `tsc` vers `dist/`), `.dockerignore`, migrations au démarrage, mode développement dans `docker-compose.override.yml`

@@ -1,9 +1,9 @@
-import express from "express";
-const app = express();
-const port = 3000;
+import { app } from "./app.js";
+import { config } from "./config.js";
 
-app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
-
-app.listen(port, () => {
-  console.log(`API listening on http://localhost:${port}`);
+app.listen(config.PORT, config.HOST, (error) => {
+  if (error) {
+    throw error;
+  }
+  console.log(`API listening on http://${config.HOST}:${config.PORT}`);
 });
