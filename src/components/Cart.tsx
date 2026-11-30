@@ -1,15 +1,19 @@
 import { Link } from "react-router";
-import { products } from "../data/products";
+import type { ProductsStatus } from "../hooks/useProducts";
 import type { CartItem } from "../types/cart";
+import type { Product } from "../types/product";
 import { getCartTotal, getLineTotal } from "../utils/cart";
 import { formatPrice } from "../utils/formatPrice";
+import StatusMessage from "./StatusMessage";
 
 interface CartProps {
   cart: CartItem[];
+  products: Product[];
+  status: ProductsStatus;
   onRemoveFromCart: (productId: number) => void;
 }
 
-function Cart({ cart, onRemoveFromCart }: CartProps) {
+function Cart({ cart, products, status, onRemoveFromCart }: CartProps) {
   if (cart.length === 0) {
     return (
       <div className="mt-8 text-center">
@@ -23,6 +27,11 @@ function Cart({ cart, onRemoveFromCart }: CartProps) {
       </div>
     );
   }
+
+  if (status !== "success") {
+    return <StatusMessage status={status} />;
+  }
+
   const total = getCartTotal(cart, products);
 
   return (
@@ -32,7 +41,21 @@ function Cart({ cart, onRemoveFromCart }: CartProps) {
           const product = products.find((p) => p.id === item.productId);
 
           if (!product) {
-            return null;
+            return (
+              <li key={item.productId} className="flex items-center gap-4 py-4">
+                <p className="min-w-0 flex-1 text-stone-500">
+                  Ce produit n'est plus disponible
+                </p>
+                <button
+                  type="button"
+                  onClick={() => onRemoveFromCart(item.productId)}
+                  aria-label="Retirer le produit indisponible"
+                  className="text-sm text-red-600 hover:underline"
+                >
+                  Retirer
+                </button>
+              </li>
+            );
           }
 
           return (

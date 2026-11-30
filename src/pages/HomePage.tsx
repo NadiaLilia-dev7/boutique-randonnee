@@ -1,14 +1,18 @@
 import ProductCard from "../components/ProductCard";
-import { products } from "../data/products";
 import Hero from "../components/Hero";
+import StatusMessage from "../components/StatusMessage";
+import type { ProductsStatus } from "../hooks/useProducts";
+import type { Product } from "../types/product";
 import { useState } from "react";
 import { filterProducts } from "../utils/filterProducts";
 
 interface HomePageProps {
+  products: Product[];
+  status: ProductsStatus;
   onAddToCart: (productId: number) => void;
 }
 
-function HomePage({ onAddToCart }: HomePageProps) {
+function HomePage({ products, status, onAddToCart }: HomePageProps) {
   const [searchTerm, setSearchTerm] = useState("");
   const filteredProducts = filterProducts(products, searchTerm);
   return (
@@ -52,7 +56,13 @@ function HomePage({ onAddToCart }: HomePageProps) {
             </li>
           ))}
         </ul>
-        {filteredProducts.length === 0 && (
+        {status !== "success" && <StatusMessage status={status} />}
+        {status === "success" && products.length === 0 && (
+          <p className="mt-6 text-center text-stone-600">
+            Aucun produit n'est disponible pour le moment.
+          </p>
+        )}
+        {products.length > 0 && filteredProducts.length === 0 && (
           <p className="mt-6 text-center text-stone-600">
             Aucun produit ne correspond à ta recherche.
           </p>

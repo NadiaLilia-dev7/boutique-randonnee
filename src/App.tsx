@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Route, Routes } from "react-router";
 import Footer from "./components/Footer";
 import NavBar from "./components/NavBar";
+import { useProducts } from "./hooks/useProducts";
 import CartPage from "./pages/CartPage";
 import HomePage from "./pages/HomePage";
 import type { CartItem } from "./types/cart";
@@ -9,6 +10,7 @@ import { addItemToCart, getCartCount, removeItemFromCart } from "./utils/cart";
 import { loadCart, saveCart } from "./utils/cartStorage";
 
 function App() {
+  const { products, status } = useProducts();
   const [cart, setCart] = useState<CartItem[]>(loadCart);
   useEffect(() => {
     saveCart(cart);
@@ -29,10 +31,26 @@ function App() {
       <NavBar cartCount={cartCount} />
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-8">
         <Routes>
-          <Route path="/" element={<HomePage onAddToCart={addToCart} />} />
+          <Route
+            path="/"
+            element={
+              <HomePage
+                products={products}
+                status={status}
+                onAddToCart={addToCart}
+              />
+            }
+          />
           <Route
             path="/panier"
-            element={<CartPage cart={cart} onRemoveFromCart={removeFromCart} />}
+            element={
+              <CartPage
+                cart={cart}
+                products={products}
+                status={status}
+                onRemoveFromCart={removeFromCart}
+              />
+            }
           />
         </Routes>
       </main>

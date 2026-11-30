@@ -1,6 +1,6 @@
-# Architecture de l'API de la boutique
+# Architecture de la boutique
 
-Ce document explique comment le serveur est construit : ce qui tourne où, le rôle de chaque fichier, et qui appelle quoi. Il est mis à jour à chaque étape, dans le même commit que le code.
+Ce document explique comment l'API est construite et comment le front s'en sert : ce qui tourne où, le rôle de chaque fichier, et qui appelle quoi. Il est mis à jour à chaque étape, dans le même commit que le code.
 
 Légende : ✅ fait · ⏳ prévu
 
@@ -8,7 +8,7 @@ Légende : ✅ fait · ⏳ prévu
 
 ## 1. Le projet en bref
 
-Le front React affiche le catalogue et gère le panier. Aujourd'hui, il lit ses produits dans `src/data/products.ts`. Le serveur va les lui fournir par une API REST, depuis une base PostgreSQL.
+Le front React affiche le catalogue et gère le panier. Il demande ses produits à une API REST, qui les lit dans une base PostgreSQL. Le panier reste dans le navigateur (`localStorage`).
 
 | Rôle                                                    | Outil                              | Version | État                          |
 | ------------------------------------------------------- | ---------------------------------- | ------- | ----------------------------- |
@@ -30,14 +30,16 @@ Aujourd'hui, en développement, le front et l'API tournent sur la machine, chacu
 
 ```text
 Navigateur
-├── http://localhost:5173 → Vite : le front       (npm run dev, depuis boutique/)
-└── http://127.0.0.1:3000 → Express : l'API      (npm run dev, depuis boutique/server/)
+└── http://localhost:5173 → Vite : le front       (npm run dev, depuis boutique/)
+    └── /api/… → proxy de Vite → http://127.0.0.1:3000
+                                 Express : l'API  (npm run dev, depuis boutique/server/)
 
 Docker, projet « boutique » (docker compose up -d, depuis boutique/)
 └── service db : PostgreSQL 17.12 → publié sur 127.0.0.1:5434 de la machine
                                     (5432 à l'intérieur du conteneur)
 ```
 
+- **Le proxy de Vite** (`vite.config.ts`) : le navigateur ne parle qu'à `localhost:5173`. Vite transmet à l'API toutes les adresses qui commencent par `/api`. Le front et l'API ont donc la même origine, et le code du front n'écrit jamais l'adresse de l'API. Si l'API est arrêtée, Vite répond une erreur à sa place. ⏳ En production, nginx fera le même travail.
 - Les ports `5432` et `5433` de la machine de développement sont déjà pris par d'autres projets : la base de la boutique est publiée sur `5434`.
 - **Les données** sont dans le volume `boutique_db_data` : le conteneur peut être supprimé et recréé sans perte.
 - **`healthcheck`** : Docker lance `pg_isready` toutes les 5 secondes. `docker compose ps` affiche `(healthy)` quand la base accepte vraiment les connexions. ⏳ L'API attendra cet état avant de démarrer.
@@ -49,7 +51,13 @@ Docker, projet « boutique » (docker compose up -d, depuis boutique/)
 
 ```text
 boutique/
-├── src/, public/, index.html…   le front (Vite, React) : voir le README
+├── src/                         le front (Vite, React) ; sa structure complète est dans le README
+│   ├── App.tsx                  demande les produits une fois, garde le panier, les donne aux pages
+│   ├── api/products.ts          l'appel à GET /api/products
+│   ├── hooks/useProducts.ts     les produits et l'état du chargement
+│   └── components/StatusMessage.tsx   les messages de chargement et d'erreur
+├── public/, index.html          images et page du front
+├── vite.config.ts               réglage de Vite, dont le proxy /api
 ├── .env                         mot de passe et réglages de la base (jamais dans Git)
 ├── .env.example                 modèle du .env, sans mot de passe (dans Git)
 ├── .gitignore                   ce que Git ignore, dont .env, node_modules et le client Prisma généré
@@ -143,12 +151,35 @@ boutique/
 
 | Nom                     | Utilisé par                          | Pourquoi il existe                                                                                                                                                                                                     |
 | ----------------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `products`              | `seed.ts`                            | Les 12 produits, copiés de `src/data/products.ts` avec les mêmes `id`. ⏳ Le fichier du front sera supprimé à l'étape 5 : celui-ci restera la seule source.                                                            |
+| `products`              | `seed.ts`                            | Les 12 produits de départ, avec leurs `id`. C'est la seule source : le front n'a plus de liste de produits.                                                                                                            |
 | `connectionString`      | `adapter`                            | L'adresse de la base. Si elle manque, le script s'arrête avec `DATABASE_URL is not set`, avant toute connexion : sans adresse, le pilote essaierait celle par défaut, `localhost:5432`, donc peut-être une autre base. |
 | `adapter`, `prisma`     | `seed.ts`                            | Le pilote PostgreSQL et le client Prisma de ce script. L'API a le sien, dans `src/prisma.ts`.                                                                                                                          |
 | `prisma.product.upsert` | la boucle de `seed.ts`               | Met à jour le produit si son `id` existe, le crée sinon : relancer le script ne crée pas de doublons.                                                                                                                  |
 | `setval(…)`             | `seed.ts`, une fois, après la boucle | Le script donne lui-même les `id` de 1 à 12, donc le compteur de PostgreSQL n'avance pas. `setval` le règle sur le plus grand `id` : le prochain produit aura le 13. Prisma n'a pas d'équivalent, d'où `$executeRaw`.  |
 | `prisma.$disconnect`    | `finally`                            | Ferme la connexion, que le script réussisse ou échoue.                                                                                                                                                                 |
+
+### Le front : des produits de l'API jusqu'à l'écran
+
+| Nom                                        | Utilisé par                             | Pourquoi il existe                                                                                                                                                                                                                                                                                            |
+| ------------------------------------------ | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `server.proxy` (`vite.config.ts`)          | **Vite**, pour chaque adresse en `/api` | Transmet la requête à l'API, sur `http://127.0.0.1:3000`.                                                                                                                                                                                                                                                     |
+| `fetchProducts` (`src/api/products.ts`)    | `useProducts`                           | Demande `/api/products` et renvoie les produits. `fetch` n'échoue pas sur une réponse `404` ou `500` : c'est le test de `response.ok` qui la transforme en erreur. La réponse est reçue en `unknown`, et ce qui n'est pas une liste (`Array.isArray`) est refusé : sans ce test, la page deviendrait blanche. |
+| `useProducts` (`src/hooks/useProducts.ts`) | `App`, une seule fois                   | Garde les produits et l'état `"loading"`, `"success"` ou `"error"`. `ignore` écarte une réponse arrivée trop tard : en développement, `StrictMode` lance l'effet deux fois.                                                                                                                                   |
+| `ProductsStatus`                           | `HomePage`, `CartPage`, `Cart`          | Le type de l'état, écrit une seule fois.                                                                                                                                                                                                                                                                      |
+| `StatusMessage`                            | `HomePage`, `Cart`                      | Affiche le chargement (`role="status"`) ou l'erreur (`role="alert"`), annoncés par les lecteurs d'écran.                                                                                                                                                                                                      |
+| `products`, `status` (props)               | `HomePage`, `CartPage`, `Cart`          | Viennent d'`App` : changer de page ne redemande pas les produits.                                                                                                                                                                                                                                             |
+
+Ce que chaque page affiche :
+
+| Situation                              | Accueil                                            | Panier rempli                                                                                     | Panier vide              |
+| -------------------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------ |
+| chargement                             | « Chargement des produits… »                       | « Chargement des produits… »                                                                      | « Ton panier est vide. » |
+| erreur                                 | message d'erreur                                   | message d'erreur, sans total                                                                      | « Ton panier est vide. » |
+| base sans produit                      | « Aucun produit n'est disponible pour le moment. » | « Ce produit n'est plus disponible » sur chaque ligne                                             | « Ton panier est vide. » |
+| recherche sans résultat                | « Aucun produit ne correspond à ta recherche. »    | —                                                                                                 | —                        |
+| un produit du panier absent de la base | les autres produits                                | « Ce produit n'est plus disponible », avec le bouton « Retirer » ; il ne compte pas dans le total | —                        |
+
+Le panier ne dépend pas de l'API : une panne ne le modifie jamais, parce qu'`App` garde seulement les `id` et les quantités. Un produit absent de la base n'est jamais retiré automatiquement : si la base était vidée par erreur, le panier sauvegardé serait perdu.
 
 ### Trois pièges de lecture
 
@@ -169,15 +200,23 @@ Navigateur : GET http://127.0.0.1:3000/api/health
  ← Navigateur : {"status":"ok"}
 ```
 
+Le trajet complet, quand on ouvre la boutique :
+
 ```text
-Navigateur : GET http://127.0.0.1:3000/api/products
+Navigateur : ouvre http://localhost:5173
+ → App appelle useProducts()                       src/App.tsx, src/hooks/useProducts.ts
+     état "loading" : « Chargement des produits… » src/components/StatusMessage.tsx
+     → fetchProducts()                             src/api/products.ts
+ → GET http://localhost:5173/api/products
+ → proxy de Vite → http://127.0.0.1:3000           vite.config.ts
  → Express trouve le routeur des produits          server/src/app.ts (app.use)
  → il appelle la fonction de la route "/"          server/src/routes/products.ts
      → getProducts()                               server/src/services/products.ts
          → prisma.product.findMany(…)              server/src/prisma.ts
              → PostgreSQL : SELECT … ORDER BY id   table products
      → res.json(products)                          envoie 200 et le JSON
- ← Navigateur : [{"id":1,"name":…,"priceInCents":4900,"image":…}, …]
+ ← useProducts reçoit les produits : état "success"
+ ← App les donne à HomePage et à CartPage          les cartes s'affichent
 ```
 
 ---
@@ -256,16 +295,16 @@ cp .env.example .env   # une seule fois, puis remplir POSTGRES_PASSWORD (openssl
 docker compose up -d
 docker compose ps      # db « (healthy) », sur 127.0.0.1:5434
 
-# terminal 1, depuis boutique/ : le front
-npm install
-npm run dev            # http://localhost:5173
-
-# terminal 2, depuis boutique/server/ : l'API
+# terminal 1, depuis boutique/server/ : l'API
 npm install
 npm run db:generate    # le client Prisma n'est pas dans Git : on le refait
 npm run db:migrate     # crée les tables
 npm run db:seed        # enregistre les 12 produits
 npm run dev            # http://127.0.0.1:3000/api/health → {"status":"ok"}
+
+# terminal 2, depuis boutique/ : le front
+npm install
+npm run dev            # http://localhost:5173
 ```
 
 **Piège :** le front et le serveur ont tous les deux un script `dev`. C'est le dossier où l'on se trouve qui décide : dans `boutique/`, `npm run dev` lance Vite ; dans `boutique/server/`, il lance l'API.
@@ -315,6 +354,9 @@ npm run format         # Prettier, sur le front et sur le serveur
 - **Erreurs gérées à un seul endroit**, en JSON, sans jamais renvoyer de détail interne au client.
 - **Helmet** : en-têtes de sécurité, et `X-Powered-By: Express` retiré.
 - **API joignable seulement depuis la machine** en développement (`HOST=127.0.0.1`).
+- **Chaque état est prévu dans le front :** chargement, erreur, catalogue vide, recherche sans résultat. Une erreur de l'API ne vide jamais le panier.
+- **Une seule demande des produits**, dans `App`, pour toutes les pages.
+- **Adresse de l'API hors du code du front :** il appelle `/api/products`, et c'est le proxy qui sait où est l'API.
 - **Scripts npm `db:…`** : les commandes de la base sont visibles dans `package.json`.
 
 ### ⏳ Prévues
@@ -335,7 +377,7 @@ Chaque étape met à jour ce document.
 - [x] **3. Prisma** : le modèle `Product`, la première migration, et un _seed_ avec les 12 produits actuels
   - [x] installation (7.10.1, override d'`effect`), `DATABASE_URL`, `prisma.config.ts`, schéma, client généré
   - [x] première migration, relue avant d'être appliquée
-  - [x] _seed_ des 12 produits, avec les mêmes `id` que `src/data/products.ts`
+  - [x] _seed_ des 12 produits, avec les mêmes `id` que l'ancienne liste du front
   - [x] typecheck étendu à `prisma/` et `prisma.config.ts`
 - [x] **4. Les routes des produits** : d'abord une seule instance du client Prisma pour l'API, avec la configuration vérifiée par Zod ; `GET /api/products` et `GET /api/products/:id` (`404` si l'id n'existe pas) ; `app.ts` et `index.ts` séparés ; routes, services, Prisma ; _middleware_ d'erreur central ; Zod pour les paramètres et pour la configuration (`PORT`, `HOST`, `DATABASE_URL`) ; Helmet
   - [x] configuration vérifiée par Zod (`HOST`, `PORT`, `DATABASE_URL`)
@@ -344,7 +386,7 @@ Chaque étape met à jour ce document.
   - [x] `GET /api/products` : route et service
   - [x] `GET /api/products/:id` : `200`, `400`, `404`
   - [x] erreurs gérées à un seul endroit, et Helmet
-- [ ] **5. Le front lit les produits depuis l'API**, avec des états de chargement, d'erreur et de liste vide ; proxy Vite (`/api` vers `localhost:3000`) en développement ; `src/data/products.ts` supprimé à la fin
+- [x] **5. Le front lit les produits depuis l'API**, avec des états de chargement, d'erreur et de liste vide ; proxy Vite (`/api` vers `127.0.0.1:3000`) en développement ; `src/data/products.ts` supprimé
 - [ ] **6. Les tests** (Vitest et Supertest) sur une base de test dédiée
 - [ ] **7. L'API dans Docker** : `Dockerfile` (image en version exacte, utilisateur sans droits d'administration, build `tsc` vers `dist/`), `.dockerignore`, migrations au démarrage, mode développement dans `docker-compose.override.yml`
 - [ ] **8. Le front dans Docker** :
