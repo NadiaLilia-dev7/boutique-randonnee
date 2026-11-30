@@ -25,6 +25,7 @@ Le suivi des fonctionnalités est détaillé dans le [cahier des charges](./CAHI
 - Tailwind CSS 4
 - Node.js et Express 5 pour l'API, avec Zod et Helmet
 - PostgreSQL 17 dans Docker Compose, avec Prisma 7
+- Vitest et Supertest pour les tests de l'API
 - oxlint et Prettier
 
 ## Choix techniques
@@ -121,13 +122,14 @@ Le site s'ouvre sur http://localhost:5173.
 
 Dans `server/`, pour l'API :
 
-| Commande              | Rôle                                       |
-| --------------------- | ------------------------------------------ |
-| `npm run dev`         | Lance l'API, avec rechargement automatique |
-| `npm run typecheck`   | Vérifie les types                          |
-| `npm run db:generate` | Génère le client Prisma                    |
-| `npm run db:migrate`  | Applique les migrations (développement)    |
-| `npm run db:seed`     | Enregistre les 12 produits de départ       |
+| Commande              | Rôle                                            |
+| --------------------- | ----------------------------------------------- |
+| `npm run dev`         | Lance l'API, avec rechargement automatique      |
+| `npm run typecheck`   | Vérifie les types                               |
+| `npm test`            | Lance les tests de l'API (la base doit tourner) |
+| `npm run db:generate` | Génère le client Prisma                         |
+| `npm run db:migrate`  | Applique les migrations (développement)         |
+| `npm run db:seed`     | Enregistre les 12 produits de départ            |
 
 ## Crédits
 

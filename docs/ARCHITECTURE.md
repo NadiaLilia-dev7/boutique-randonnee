@@ -10,17 +10,17 @@ Légende : ✅ fait · ⏳ prévu
 
 Le front React affiche le catalogue et gère le panier. Il demande ses produits à une API REST, qui les lit dans une base PostgreSQL. Le panier reste dans le navigateur (`localStorage`).
 
-| Rôle                                                    | Outil                              | Version | État                          |
-| ------------------------------------------------------- | ---------------------------------- | ------- | ----------------------------- |
-| Environnement d'exécution                               | Node.js                            | 24      | ✅                            |
-| Serveur HTTP                                            | Express                            | 5.3.0   | ✅                            |
-| Langage, vérification des types                         | TypeScript (`tsc`)                 | 7.0.2   | ✅                            |
-| Lancement en développement, rechargement automatique    | tsx                                | 4.23.15 | ✅                            |
-| Base de données                                         | PostgreSQL, dans Docker Compose    | 17.12   | ✅                            |
-| Accès à la base, migrations, données de départ (_seed_) | Prisma (avec `@prisma/adapter-pg`) | 7.10.1  | ✅                            |
-| Validation des entrées et de la configuration           | Zod                                | 4.6.7   | ✅ configuration · ⏳ entrées |
-| Sécurité HTTP                                           | Helmet                             | 8.3.0   | ✅                            |
-| Tests                                                   | Vitest, Supertest                  | —       | ⏳                            |
+| Rôle                                                    | Outil                              | Version      | État                          |
+| ------------------------------------------------------- | ---------------------------------- | ------------ | ----------------------------- |
+| Environnement d'exécution                               | Node.js                            | 24           | ✅                            |
+| Serveur HTTP                                            | Express                            | 5.3.0        | ✅                            |
+| Langage, vérification des types                         | TypeScript (`tsc`)                 | 7.0.2        | ✅                            |
+| Lancement en développement, rechargement automatique    | tsx                                | 4.23.15      | ✅                            |
+| Base de données                                         | PostgreSQL, dans Docker Compose    | 17.12        | ✅                            |
+| Accès à la base, migrations, données de départ (_seed_) | Prisma (avec `@prisma/adapter-pg`) | 7.10.1       | ✅                            |
+| Validation des entrées et de la configuration           | Zod                                | 4.6.7        | ✅ configuration · ⏳ entrées |
+| Sécurité HTTP                                           | Helmet                             | 8.3.0        | ✅                            |
+| Tests                                                   | Vitest, Supertest                  | 5.1.2, 7.3.2 | ✅                            |
 
 ---
 
@@ -65,9 +65,15 @@ boutique/
 ├── docs/
 │   └── ARCHITECTURE.md          ce document
 └── server/                      ← l'API ; les commandes npm du serveur se lancent depuis ce dossier
-    ├── package.json             bibliothèques et scripts du serveur (dev, typecheck, db:…), override d'effect
+    ├── package.json             bibliothèques et scripts du serveur (dev, typecheck, test, db:…), override d'effect
     ├── package-lock.json        version exacte de chaque bibliothèque installée
     ├── tsconfig.json            règles de vérification de TypeScript, réglées pour Node
+    ├── vitest.config.ts         réglage des tests : les dirige vers la base boutique_test
+    ├── tests/
+    │   ├── globalSetup.ts       une fois au début : crée la base de test et applique les migrations
+    │   ├── setup.ts             avant chaque test : vérifie la base, puis vide la table
+    │   ├── products.test.ts     les routes des produits et l'erreur inattendue
+    │   └── app.test.ts          /api/health, URL inconnue, adresse illisible, Helmet
     ├── prisma.config.ts         réglage de Prisma : charge ../.env, chemins du schéma, des migrations et du seed
     ├── prisma/
     │   ├── schema.prisma        la table products (modèle Product)
@@ -111,7 +117,7 @@ boutique/
 
 | Nom                                                    | Appelé par                                          | Pourquoi il existe                                                                                                                                                                                                                                          |
 | ------------------------------------------------------ | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `app` (`app.ts`)                                       | `index.ts` ; ⏳ les tests                           | L'application Express, avec ses routes. Séparée du démarrage : les tests l'importeront sans lancer de serveur.                                                                                                                                              |
+| `app` (`app.ts`)                                       | `index.ts`, les tests                               | L'application Express, avec ses routes. Séparée du démarrage : les tests l'importent sans lancer de serveur.                                                                                                                                                |
 | `app.get("/api/health", …)`                            | **Express**, quand une requête arrive sur cette URL | Répond `{"status":"ok"}` avec `res.json(...)`.                                                                                                                                                                                                              |
 | `app.use("/api/products", productsRouter)`             | `app.ts`                                            | Branche les routes des produits sur leur adresse.                                                                                                                                                                                                           |
 | `app.use(helmet())` (`app.ts`)                         | **Express**, en premier                             | Ajoute des en-têtes de sécurité à toutes les réponses et retire `X-Powered-By`.                                                                                                                                                                             |
@@ -180,6 +186,17 @@ Ce que chaque page affiche :
 | un produit du panier absent de la base | les autres produits                                | « Ce produit n'est plus disponible », avec le bouton « Retirer » ; il ne compte pas dans le total | —                        |
 
 Le panier ne dépend pas de l'API : une panne ne le modifie jamais, parce qu'`App` garde seulement les `id` et les quantités. Un produit absent de la base n'est jamais retiré automatiquement : si la base était vidée par erreur, le panier sauvegardé serait perdu.
+
+### Les tests de l'API
+
+| Nom                                        | Appelé par                             | Pourquoi il existe                                                                                                                                                                                                          |
+| ------------------------------------------ | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `testDatabaseUrl` (`vitest.config.ts`)     | **Vitest**, avant tout le reste        | Lit `DATABASE_URL` et ajoute `_test` au nom de la base, pour toute la durée des tests. Le `.env` ne change pas. `prisma.config.ts` ne remplace pas cette valeur : `process.loadEnvFile` garde une variable qui existe déjà. |
+| `fileParallelism: false`                   | **Vitest**                             | Un fichier de tests à la fois : ils partagent la même base.                                                                                                                                                                 |
+| `applyMigrations` (`tests/globalSetup.ts`) | **Vitest**, une fois au début          | `prisma migrate deploy` crée la base de test si elle manque et applique les migrations : les tests ont la même table que l'API.                                                                                             |
+| `beforeEach` (`tests/setup.ts`)            | **Vitest**, avant chaque test          | Garde-fou : s'arrête si la base ne finit pas par `_test`. Ensuite, vide la table et remet le compteur à 1.                                                                                                                  |
+| `afterAll` (`tests/setup.ts`)              | **Vitest**, à la fin de chaque fichier | Ferme la connexion à la base.                                                                                                                                                                                               |
+| `request(app)` (Supertest)                 | chaque test                            | Envoie une requête à l'application, sans démarrer l'API avec `npm run dev`.                                                                                                                                                 |
 
 ### Trois pièges de lecture
 
@@ -327,6 +344,7 @@ docker compose down            # arrête et supprime le conteneur ; le volume, d
 ```bash
 # depuis boutique/server/
 npm run typecheck      # vérifie les types du serveur
+npm test               # lance les tests de l'API (la base Docker doit tourner ; l'API, non)
 
 # depuis boutique/
 npm run lint           # oxlint, sur le front et sur le serveur
@@ -352,6 +370,7 @@ npm run format         # Prettier, sur le front et sur le serveur
 - **Configuration vérifiée au démarrage** avec Zod, à un seul endroit : le serveur ne démarre pas avec une configuration fausse, et l'erreur n'affiche jamais de valeur.
 - **Une responsabilité par fichier :** `index.ts` démarre, `app.ts` assemble, les routes répondent, les services lisent la base, `prisma.ts` tient la connexion.
 - **Erreurs gérées à un seul endroit**, en JSON, sans jamais renvoyer de détail interne au client.
+- **Chaque route a ses tests**, sur une base dédiée (`boutique_test`), construite par les migrations et vidée avant chaque test. Un garde-fou vérifie le nom de la base avant de vider.
 - **Helmet** : en-têtes de sécurité, et `X-Powered-By: Express` retiré.
 - **API joignable seulement depuis la machine** en développement (`HOST=127.0.0.1`).
 - **Chaque état est prévu dans le front :** chargement, erreur, catalogue vide, recherche sans résultat. Une erreur de l'API ne vide jamais le panier.
@@ -364,7 +383,6 @@ npm run format         # Prettier, sur le front et sur le serveur
 - **Production :** `tsc` compile `src/` vers `dist/`, et Docker lance `node dist/index.js`. C'est pour ça que les imports relatifs s'écrivent avec `.js` (`import { app } from "./app.js"`), même quand le fichier s'appelle `app.ts` : c'est le nom qu'il aura une fois compilé. La compatibilité avec le client Prisma sera vérifiée à son installation.
 - **Validation de tout ce qui entre**, avec Zod : fait pour les paramètres d'URL, à faire pour le corps des requêtes (commandes).
 - **Prix en centimes**, en nombres entiers. Pour les commandes, le serveur recalcule lui-même le total : il ne fait jamais confiance à un prix envoyé par le navigateur.
-- **Chaque route a ses tests.**
 
 ---
 
@@ -387,7 +405,7 @@ Chaque étape met à jour ce document.
   - [x] `GET /api/products/:id` : `200`, `400`, `404`
   - [x] erreurs gérées à un seul endroit, et Helmet
 - [x] **5. Le front lit les produits depuis l'API**, avec des états de chargement, d'erreur et de liste vide ; proxy Vite (`/api` vers `127.0.0.1:3000`) en développement ; `src/data/products.ts` supprimé
-- [ ] **6. Les tests** (Vitest et Supertest) sur une base de test dédiée
+- [x] **6. Les tests** (Vitest et Supertest) sur une base de test dédiée
 - [ ] **7. L'API dans Docker** : `Dockerfile` (image en version exacte, utilisateur sans droits d'administration, build `tsc` vers `dist/`), `.dockerignore`, migrations au démarrage, mode développement dans `docker-compose.override.yml`
 - [ ] **8. Le front dans Docker** :
   - en développement : Vite tourne dans un conteneur, avec rechargement automatique, dans `docker-compose.override.yml` ;
