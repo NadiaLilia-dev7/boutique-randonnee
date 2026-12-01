@@ -24,7 +24,8 @@ Le suivi des fonctionnalités est détaillé dans le [cahier des charges](./CAHI
 - Vite
 - Tailwind CSS 4
 - Node.js et Express 5 pour l'API, avec Zod et Helmet
-- PostgreSQL 17 dans Docker Compose, avec Prisma 7
+- PostgreSQL 17 avec Prisma 7
+- Docker Compose pour la base, les migrations et l'API
 - Vitest et Supertest pour les tests de l'API
 - oxlint et Prettier
 
@@ -62,7 +63,7 @@ Prérequis : Node.js 24, et Docker avec Docker Compose.
 
 Pour afficher les produits, le site a besoin de la base et de l'API : les trois doivent tourner en même temps.
 
-### 1. La base
+### 1. La configuration
 
 À la racine du projet :
 
@@ -71,30 +72,18 @@ cp .env.example .env
 openssl rand -hex 24
 ```
 
-La seconde commande affiche un mot de passe. Il faut le copier dans `.env` à deux endroits : après `POSTGRES_PASSWORD=`, et à la place de `CHANGE_ME` dans `DATABASE_URL`. Ensuite :
+La seconde commande affiche un mot de passe. Il faut le copier dans `.env` à deux endroits : après `POSTGRES_PASSWORD=`, et à la place de `CHANGE_ME` dans `DATABASE_URL`.
+
+### 2. La base et l'API, dans Docker
 
 ```bash
-docker compose up -d --wait
+docker compose up -d --build --wait
+docker compose run --rm migrate npx prisma db seed
 ```
 
-### 2. L'API
-
-Dans un premier terminal, à la racine du projet :
-
-```bash
-cd server
-npm install
-npm run db:generate
-npm run db:migrate
-npm run db:seed
-npm run dev
-```
-
-L'API répond sur http://127.0.0.1:3000/api/products.
+La première commande construit les images, démarre la base, applique les migrations, puis lance l'API en mode développement. La seconde enregistre les 12 produits : elle ne sert qu'une fois. L'API répond sur http://127.0.0.1:3000/api/products.
 
 ### 3. Le front
-
-Dans un second terminal, à la racine du projet :
 
 ```bash
 npm install
@@ -105,7 +94,30 @@ Le site s'ouvre sur http://localhost:5173.
 
 ### Les fois suivantes
 
-`docker compose up -d` à la racine, puis `npm run dev` dans `server/` et à la racine.
+`docker compose up -d`, puis `npm run dev`, à la racine.
+
+### L'API sans Docker
+
+Pour lancer l'API directement sur la machine, à la place du conteneur (les deux utilisent le port 3000) :
+
+```bash
+docker compose stop api
+docker compose up -d --wait db
+cd server
+npm install
+npm run db:generate
+npm run db:migrate
+npm run db:seed
+npm run dev
+```
+
+### La version de production de l'API
+
+Sans le fichier de développement, Compose lance l'image finale, sans rechargement :
+
+```bash
+docker compose -f docker-compose.yml up -d --build --wait
+```
 
 ## Scripts
 
@@ -125,6 +137,7 @@ Dans `server/`, pour l'API :
 | Commande              | Rôle                                            |
 | --------------------- | ----------------------------------------------- |
 | `npm run dev`         | Lance l'API, avec rechargement automatique      |
+| `npm run build`       | Compile l'API vers `dist/`                      |
 | `npm run typecheck`   | Vérifie les types                               |
 | `npm test`            | Lance les tests de l'API (la base doit tourner) |
 | `npm run db:generate` | Génère le client Prisma                         |

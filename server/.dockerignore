@@ -1,0 +1,9 @@
+node_modules
+dist
+src/generated
+tests
+vitest.config.ts
+**/.env
+**/.env.*
+Dockerfile
+.dockerignore

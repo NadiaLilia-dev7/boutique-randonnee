@@ -1,0 +1,20 @@
+# Development: Compose adds this file to docker-compose.yml automatically
+services:
+  migrate:
+    volumes:
+      - ./server/prisma:/app/prisma:ro
+
+  api:
+    image: ${COMPOSE_PROJECT_NAME}-api-dev
+    build:
+      target: build
+    # The client is generated again: src/ comes from the host, where it may be missing
+    command:
+      [
+        "sh",
+        "-c",
+        "npx prisma generate && exec node_modules/.bin/tsx watch src/index.ts",
+      ]
+    volumes:
+      - ./server/src:/app/src
+      - ./server/prisma:/app/prisma:ro

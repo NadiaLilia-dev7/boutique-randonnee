@@ -10,40 +10,45 @@ Légende : ✅ fait · ⏳ prévu
 
 Le front React affiche le catalogue et gère le panier. Il demande ses produits à une API REST, qui les lit dans une base PostgreSQL. Le panier reste dans le navigateur (`localStorage`).
 
-| Rôle                                                    | Outil                              | Version      | État                          |
-| ------------------------------------------------------- | ---------------------------------- | ------------ | ----------------------------- |
-| Environnement d'exécution                               | Node.js                            | 24           | ✅                            |
-| Serveur HTTP                                            | Express                            | 5.3.0        | ✅                            |
-| Langage, vérification des types                         | TypeScript (`tsc`)                 | 7.0.2        | ✅                            |
-| Lancement en développement, rechargement automatique    | tsx                                | 4.23.15      | ✅                            |
-| Base de données                                         | PostgreSQL, dans Docker Compose    | 17.12        | ✅                            |
-| Accès à la base, migrations, données de départ (_seed_) | Prisma (avec `@prisma/adapter-pg`) | 7.10.1       | ✅                            |
-| Validation des entrées et de la configuration           | Zod                                | 4.6.7        | ✅ configuration · ⏳ entrées |
-| Sécurité HTTP                                           | Helmet                             | 8.3.0        | ✅                            |
-| Tests                                                   | Vitest, Supertest                  | 5.1.2, 7.3.2 | ✅                            |
+| Rôle                                                    | Outil                                 | Version             | État                          |
+| ------------------------------------------------------- | ------------------------------------- | ------------------- | ----------------------------- |
+| Environnement d'exécution                               | Node.js                               | 24                  | ✅                            |
+| Serveur HTTP                                            | Express                               | 5.3.0               | ✅                            |
+| Langage, vérification des types                         | TypeScript (`tsc`)                    | 7.0.2               | ✅                            |
+| Lancement en développement, rechargement automatique    | tsx                                   | 4.23.15             | ✅                            |
+| Base de données                                         | PostgreSQL, dans Docker Compose       | 17.12               | ✅                            |
+| API dans Docker                                         | Docker, image `node` (Debian allégée) | 24.23.0-trixie-slim | ✅                            |
+| Accès à la base, migrations, données de départ (_seed_) | Prisma (avec `@prisma/adapter-pg`)    | 7.10.1              | ✅                            |
+| Validation des entrées et de la configuration           | Zod                                   | 4.6.7               | ✅ configuration · ⏳ entrées |
+| Sécurité HTTP                                           | Helmet                                | 8.3.0               | ✅                            |
+| Tests                                                   | Vitest, Supertest                     | 5.1.2, 7.3.2        | ✅                            |
 
 ---
 
 ## 2. Ce qui tourne où
 
-Aujourd'hui, en développement, le front et l'API tournent sur la machine, chacun dans son terminal. La base tourne dans Docker :
+En développement, le front tourne sur la machine. La base et l'API tournent dans Docker ; l'API peut aussi tourner sur la machine, sans Docker (`npm run dev`, depuis `boutique/server/`), mais pas les deux à la fois : elles veulent le même port `3000`.
 
 ```text
 Navigateur
 └── http://localhost:5173 → Vite : le front       (npm run dev, depuis boutique/)
     └── /api/… → proxy de Vite → http://127.0.0.1:3000
-                                 Express : l'API  (npm run dev, depuis boutique/server/)
 
 Docker, projet « boutique » (docker compose up -d, depuis boutique/)
-└── service db : PostgreSQL 17.12 → publié sur 127.0.0.1:5434 de la machine
-                                    (5432 à l'intérieur du conteneur)
+├── service db      : PostgreSQL 17.12 → publié sur 127.0.0.1:5434 de la machine
+│                                        (5432 à l'intérieur du conteneur)
+├── service migrate : attend db, applique les migrations, puis s'arrête
+└── service api     : attend migrate, puis Express → publié sur 127.0.0.1:3000
+                                                     (3000 à l'intérieur du conteneur)
 ```
 
 - **Le proxy de Vite** (`vite.config.ts`) : le navigateur ne parle qu'à `localhost:5173`. Vite transmet à l'API toutes les adresses qui commencent par `/api`. Le front et l'API ont donc la même origine, et le code du front n'écrit jamais l'adresse de l'API. Si l'API est arrêtée, Vite répond une erreur à sa place. ⏳ En production, nginx fera le même travail.
 - Les ports `5432` et `5433` de la machine de développement sont déjà pris par d'autres projets : la base de la boutique est publiée sur `5434`.
 - **Les données** sont dans le volume `boutique_db_data` : le conteneur peut être supprimé et recréé sans perte.
-- **`healthcheck`** : Docker lance `pg_isready` toutes les 5 secondes. `docker compose ps` affiche `(healthy)` quand la base accepte vraiment les connexions. ⏳ L'API attendra cet état avant de démarrer.
-- ⏳ À la fin, `docker compose up`, lancé depuis `boutique/`, démarrera la base, l'API et le front.
+- **`healthcheck`** : Docker lance `pg_isready` toutes les 5 secondes. `docker compose ps` affiche `(healthy)` quand la base accepte vraiment les connexions. `migrate` attend cet état. Le `healthcheck` de l'API appelle `/api/health`.
+- **L'ordre de démarrage** : `db` en bonne santé, puis `migrate` terminé sans erreur, puis `api`. Si une migration échoue, l'API ne démarre pas.
+- **Deux modes** : `docker compose up` ajoute `docker-compose.override.yml` (développement) ; `docker compose -f docker-compose.yml up` ne le lit pas (production).
+- ⏳ À la fin, `docker compose up`, lancé depuis `boutique/`, démarrera aussi le front.
 
 ---
 
@@ -61,13 +66,17 @@ boutique/
 ├── .env                         mot de passe et réglages de la base (jamais dans Git)
 ├── .env.example                 modèle du .env, sans mot de passe (dans Git)
 ├── .gitignore                   ce que Git ignore, dont .env, node_modules et le client Prisma généré
-├── docker-compose.yml           la base PostgreSQL dans Docker (service db, volume db_data)
+├── docker-compose.yml           les services db, migrate et api, et le volume db_data
+├── docker-compose.override.yml  le mode développement de l'API : tsx watch, src/ et prisma/ montés
 ├── docs/
 │   └── ARCHITECTURE.md          ce document
 └── server/                      ← l'API ; les commandes npm du serveur se lancent depuis ce dossier
-    ├── package.json             bibliothèques et scripts du serveur (dev, typecheck, test, db:…), override d'effect
+    ├── package.json             bibliothèques et scripts du serveur (dev, build, typecheck, test, db:…), override d'effect
+    ├── Dockerfile               les deux images : build (outils) et production (dist/ et dependencies)
+    ├── .dockerignore            ce qui n'entre jamais dans une image (.env, tests, node_modules…)
     ├── package-lock.json        version exacte de chaque bibliothèque installée
     ├── tsconfig.json            règles de vérification de TypeScript, réglées pour Node
+    ├── tsconfig.build.json      réglage du build : seulement src/, vers dist/
     ├── vitest.config.ts         réglage des tests : les dirige vers la base boutique_test
     ├── tests/
     │   ├── globalSetup.ts       une fois au début : crée la base de test et applique les migrations
@@ -92,7 +101,7 @@ boutique/
         └── generated/prisma/    client Prisma, fabriqué par npm run db:generate (jamais dans Git)
 ```
 
-**Pourquoi un `package.json` à part pour le serveur :** le front et le serveur n'utilisent pas les mêmes bibliothèques. Express tourne dans Node, React dans le navigateur. L'image Docker de l'API n'installera que les bibliothèques du serveur.
+**Pourquoi un `package.json` à part pour le serveur :** le front et le serveur n'utilisent pas les mêmes bibliothèques. Express tourne dans Node, React dans le navigateur. L'image Docker de l'API n'installe que les bibliothèques du serveur.
 
 ---
 
@@ -198,6 +207,20 @@ Le panier ne dépend pas de l'API : une panne ne le modifie jamais, parce qu'`Ap
 | `afterAll` (`tests/setup.ts`)              | **Vitest**, à la fin de chaque fichier | Ferme la connexion à la base.                                                                                                                                                                                               |
 | `request(app)` (Supertest)                 | chaque test                            | Envoie une requête à l'application, sans démarrer l'API avec `npm run dev`.                                                                                                                                                 |
 
+### L'API dans Docker
+
+| Nom                                | Utilisé par                             | Pourquoi il existe                                                                                                                                                                                             |
+| ---------------------------------- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| étape `build` (`Dockerfile`)       | `migrate`, et `api` en développement    | Contient les outils : toutes les bibliothèques, le CLI Prisma, OpenSSL (exigé par les migrations), le client généré et le code compilé.                                                                        |
+| étape `production` (`Dockerfile`)  | `api` en production                     | Contient seulement les `dependencies` et `dist/`. Lancée par l'utilisateur `node`, qui ne peut rien écrire dans `/app`.                                                                                        |
+| `--omit=dev --omit=optional`       | étape `production`                      | `prisma` et `typescript` sont des dépendances facultatives de `@prisma/client` : avec `--omit=dev` seul, npm les installe quand même (349 Mo au lieu de 89).                                                   |
+| `DATABASE_URL=postgresql://unused` | `prisma generate`, dans le `Dockerfile` | `prisma.config.ts` exige la variable, mais la génération ne se connecte pas. La fausse valeur n'existe que pour cette commande : ni `ENV` ni `ARG`.                                                            |
+| `tsconfig.build.json`              | `npm run build`                         | Compile seulement `src/` : le résultat est `dist/index.js`, sans les tests.                                                                                                                                    |
+| `migrate` (`docker-compose.yml`)   | `api`, qui attend sa fin                | Lance `prisma migrate deploy` et s'arrête. `prisma` reste ainsi dans les `devDependencies`, hors de l'image de production.                                                                                     |
+| `api` (`docker-compose.yml`)       | le front, par le proxy                  | `HOST=0.0.0.0` dans le conteneur, port publié sur `127.0.0.1` seulement. Compose fabrique `DATABASE_URL` avec les `POSTGRES_*`, vers `db:5432`.                                                                |
+| `init: true`                       | Docker                                  | Un petit processus reçoit l'ordre d'arrêt et le transmet à Node : l'arrêt prend moins d'une seconde au lieu de dix.                                                                                            |
+| `docker-compose.override.yml`      | Compose, en développement               | `src/` et `prisma/` viennent de la machine ; les `node_modules` sont ceux de l'image. Au démarrage, le client Prisma est régénéré dans `src/generated/`, puis `tsx watch` relance l'API à chaque modification. |
+
 ### Trois pièges de lecture
 
 1. **La fonction d'une route n'est appelée nulle part dans le code.** C'est Express qui l'appelle quand une requête arrive sur son URL.
@@ -252,7 +275,7 @@ Les valeurs propres à une machine sont dans `.env`, à la racine de `boutique/`
 | `HOST`              | `server/src/config.ts`                                    | L'adresse sur laquelle l'API écoute                                                            |
 | `PORT`              | `server/src/config.ts`                                    | Le port de l'API (`3000`)                                                                      |
 
-- **Le mot de passe apparaît deux fois** dans `.env` : dans `POSTGRES_PASSWORD` et dans `DATABASE_URL`. C'est la méthode standard de Prisma, choisie plutôt que de fabriquer l'adresse dans le code. Pour le changer : les deux lignes, et PostgreSQL. ⏳ Dans Docker, Compose fabriquera `DATABASE_URL` à partir des `POSTGRES_*`.
+- **Le mot de passe apparaît deux fois** dans `.env` : dans `POSTGRES_PASSWORD` et dans `DATABASE_URL`. C'est la méthode standard de Prisma, choisie plutôt que de fabriquer l'adresse dans le code. Pour le changer : les deux lignes, et PostgreSQL. Dans Docker, Compose fabrique `DATABASE_URL` à partir des `POSTGRES_*`.
 - `DATABASE_URL` vise `127.0.0.1`, comme le port publié dans `docker-compose.yml`, et non `localhost`, qui peut désigner l'adresse IPv6 `::1` sur certaines machines.
 - Docker Compose lit le `.env` de son dossier et remplace chaque `${...}` de `docker-compose.yml` par sa valeur : le mot de passe n'est jamais écrit dans un fichier suivi par Git.
 - **`POSTGRES_USER`, `POSTGRES_PASSWORD` et `POSTGRES_DB` ne créent la base qu'au premier démarrage**, quand le volume est vide et que PostgreSQL crée la base. Changer le mot de passe dans `.env` ensuite ne change rien dans la base : il faut aussi le changer dans PostgreSQL.
@@ -261,10 +284,10 @@ Les valeurs propres à une machine sont dans `.env`, à la racine de `boutique/`
 
 **Le serveur Express :**
 
-- `npm run dev` charge `.env` avec l'option `--env-file=../.env` de Node, sans bibliothèque supplémentaire. `config.ts` vérifie ensuite `HOST`, `PORT` et `DATABASE_URL` au démarrage. S'il en manque une, ou si elle est invalide, le serveur refuse de démarrer.
+- `npm run dev` charge `.env` avec l'option `--env-file-if-exists=../.env` de Node, sans bibliothèque supplémentaire. Si le fichier manque, les variables doivent venir d'ailleurs. `config.ts` vérifie ensuite `HOST`, `PORT` et `DATABASE_URL` au démarrage. S'il en manque une, ou si elle est invalide, le serveur refuse de démarrer.
 - Le `.env` est lu au démarrage : après l'avoir modifié, il faut relancer `npm run dev`.
-- `HOST` vaut `127.0.0.1` en local : seule la machine de développement peut joindre l'API. ⏳ Dans Docker, il vaudra `0.0.0.0` : le conteneur doit accepter les requêtes que Docker lui transmet, et le port reste publié sur `127.0.0.1` seulement.
-- Dans Docker, les variables seront fournies par Compose : `config.ts` ne changera pas.
+- `HOST` vaut `127.0.0.1` en local : seule la machine de développement peut joindre l'API. Dans Docker, il vaut `0.0.0.0` : le conteneur doit accepter les requêtes que Docker lui transmet, et le port reste publié sur `127.0.0.1` seulement.
+- Dans Docker, les variables sont fournies par Compose : `config.ts` ne change pas. `HOST` et `PORT` du `.env` ne servent qu'à l'API lancée sans Docker.
 - Les secrets sont générés (`openssl rand …`), jamais inventés.
 
 ---
@@ -295,10 +318,9 @@ npx prisma migrate status                            # compare les migrations du
 
 ### ⏳ À ne pas oublier
 
-- **`tsconfig.build.json`**, à créer avec le build de production (étape 7) : `tsconfig.json` vérifie aussi `prisma/` et `prisma.config.ts`, donc un build avec ce fichier écrirait `dist/src/index.js` au lieu de `dist/index.js` (vérifié). Celui du build ne prendra que `src/`.
-- **`prisma generate` échoue si `DATABASE_URL` est absente**, parce que `prisma.config.ts` la demande avec `env(…)`, alors que la génération ne se connecte pas à la base. À prévoir dans l'image Docker et dans l'intégration continue, où il n'y a pas de `.env`.
-- **`prisma` est dans les `devDependencies`**, alors que les migrations lancées au démarrage du conteneur en ont besoin. À régler à l'étape 7.
-- **`--env-file-if-exists`** à la place de `--env-file` dans le script `dev`, quand il servira dans Docker : `--env-file` échoue si le fichier manque, et le conteneur n'aura pas de `.env`.
+- **`prisma generate` échoue si `DATABASE_URL` est absente**, parce que `prisma.config.ts` la demande avec `env(…)`, alors que la génération ne se connecte pas à la base. Réglé dans l'image Docker ; à prévoir dans l'intégration continue, où il n'y a pas de `.env`.
+- **Version de Node de l'image** (`24.23.0-trixie-slim`), écrite deux fois dans le `Dockerfile` : à mettre à jour à la main, aux deux endroits.
+- **Arrêt de l'API :** Node s'arrête tout de suite, sans finir les requêtes en cours. Un arrêt propre (`SIGTERM`) est à prévoir avant les commandes.
 - **Pas de CORS pour l'instant :** le proxy de Vite en développement, puis nginx en production, donneront au front et à l'API la même origine, donc le navigateur n'en a pas besoin. À revoir à la mise en ligne, si les deux sont hébergés séparément.
 - **Contrainte `CHECK (price_in_cents >= 0)`** sur la table `products`, par une migration, au plus tard avant les commandes : la base refusera elle-même un prix négatif.
 
@@ -307,34 +329,46 @@ npx prisma migrate status                            # compare les migrations du
 ## 9. Lancer le projet
 
 ```bash
-# depuis boutique/ : la base, en arrière-plan
-cp .env.example .env   # une seule fois, puis remplir POSTGRES_PASSWORD (openssl rand -hex 24) et DATABASE_URL (même mot de passe)
-docker compose up -d
-docker compose ps      # db « (healthy) », sur 127.0.0.1:5434
+# depuis boutique/ : une seule fois
+cp .env.example .env   # puis remplir POSTGRES_PASSWORD (openssl rand -hex 24) et DATABASE_URL (même mot de passe)
 
-# terminal 1, depuis boutique/server/ : l'API
-npm install
-npm run db:generate    # le client Prisma n'est pas dans Git : on le refait
-npm run db:migrate     # crée les tables
-npm run db:seed        # enregistre les 12 produits
-npm run dev            # http://127.0.0.1:3000/api/health → {"status":"ok"}
+# depuis boutique/ : la base, les migrations et l'API
+docker compose up -d --build --wait
+docker compose run --rm migrate npx prisma db seed   # une seule fois : enregistre les 12 produits
 
-# terminal 2, depuis boutique/ : le front
+# depuis boutique/ : le front
 npm install
 npm run dev            # http://localhost:5173
 ```
 
-**Piège :** le front et le serveur ont tous les deux un script `dev`. C'est le dossier où l'on se trouve qui décide : dans `boutique/`, `npm run dev` lance Vite ; dans `boutique/server/`, il lance l'API.
-
-### La base dans Docker
+### L'API sans Docker
 
 ```bash
 # depuis boutique/
-docker compose up -d           # lance la base en arrière-plan (sans -d : journaux affichés, Ctrl+C l'arrête)
-docker compose ps              # état du conteneur : (healthy) quand la base est prête
-docker compose logs db         # journaux de la base, en cas de problème
+docker compose stop api          # libère le port 3000
+docker compose up -d --wait db   # la base seule
+
+# depuis boutique/server/
+npm install
+npm run db:generate    # le client Prisma n'est pas dans Git : on le refait
+npm run db:migrate     # applique les migrations
+npm run db:seed        # enregistre les 12 produits
+npm run dev            # http://127.0.0.1:3000/api/health → {"status":"ok"}
+```
+
+**Piège :** le front et le serveur ont tous les deux un script `dev`. C'est le dossier où l'on se trouve qui décide : dans `boutique/`, `npm run dev` lance Vite ; dans `boutique/server/`, il lance l'API.
+
+### Docker au quotidien
+
+```bash
+# depuis boutique/
+docker compose up -d           # lance la base et l'API en arrière-plan (développement)
+docker compose up -d --build   # la même chose, après un changement de package.json ou du Dockerfile
+docker compose -f docker-compose.yml up -d --build   # production : l'image finale, sans rechargement
+docker compose ps -a           # état : db et api (healthy), migrate Exited (0)
+docker compose logs api        # journaux de l'API (ou db, ou migrate), en cas de problème
 docker compose exec db psql -U boutique -d boutique   # PostgreSQL en ligne de commande (\q pour sortir)
-docker compose down            # arrête et supprime le conteneur ; le volume, donc les données, est gardé
+docker compose down            # arrête et supprime les conteneurs ; le volume, donc les données, est gardé
 ```
 
 **⚠️ `docker compose down -v`** supprime aussi le volume, donc toutes les données de la base. Seulement pour repartir d'une base vide.
@@ -358,11 +392,14 @@ npm run format         # Prettier, sur le front et sur le serveur
 ### Appliquées
 
 - **Versions exactes** (`npm install --save-exact`) et `package-lock.json` dans Git : chaque installation reproduit exactement les versions testées.
-- **Outils de développement séparés** (`devDependencies`) : TypeScript, tsx et les types ne servent qu'à écrire le code. L'image de production n'installera que les `dependencies`.
+- **Outils de développement séparés** (`devDependencies`) : TypeScript, tsx et les types ne servent qu'à écrire le code. L'image de production n'installe que les `dependencies`.
 - **`"private": true`** : npm refuse de publier le serveur sur son catalogue public, même par erreur.
 - **TypeScript strict**, avec les mêmes règles que le front : variables et paramètres inutilisés refusés, `case` sans `break` refusé, seulement de la syntaxe TypeScript qui s'efface (`erasableSyntaxOnly`, donc pas d'`enum`).
 - **Toutes les routes sous `/api`.**
-- **Docker :** image PostgreSQL en version exacte (`postgres:17.12-trixie`), pour qu'un `docker compose pull` ne change pas de version sans prévenir ; port publié sur `127.0.0.1` seulement (un port publié contourne le pare-feu de la machine) ; données dans un volume nommé ; `healthcheck` avec `pg_isready`.
+- **Docker :** images en version exacte (`postgres:17.12-trixie`, `node:24.23.0-trixie-slim`), pour qu'un `docker compose pull` ne change pas de version sans prévenir ; port publié sur `127.0.0.1` seulement (un port publié contourne le pare-feu de la machine) ; données dans un volume nommé ; `healthcheck` avec `pg_isready`.
+- **Image de l'API :** construite en plusieurs étapes, lancée par un utilisateur sans droits d'administration, sans `.env`, sans tests et sans outils de développement. Aucun secret dans l'image : les valeurs arrivent au démarrage.
+- **Production :** `tsc` compile `src/` vers `dist/`, et Docker lance `node dist/index.js`. C'est pour ça que les imports relatifs s'écrivent avec `.js` (`import { app } from "./app.js"`), même quand le fichier s'appelle `app.ts` : c'est le nom qu'il aura une fois compilé.
+- **Migrations dans un service à part**, terminé avant le démarrage de l'API.
 - **Nom du projet fixé** (`name: boutique` dans `docker-compose.yml`) : sans lui, Compose prend le nom du dossier, et renommer le dossier ferait démarrer la base sur un volume neuf, vide.
 - **Secrets :** générés (`openssl rand -hex 24`), jamais inventés ; `.env` ignoré par Git avant sa création ; seul `.env.example`, sans secret, est publié.
 - **Prisma :** versions stables exactes, identiques pour les trois paquets ; faille d'une dépendance corrigée par `overrides` plutôt qu'en redescendant de version ; code généré hors de Git (ignoré avant d'être créé) ; configuration vérifiée au lancement (`env("DATABASE_URL")`) ; migration relue avant d'être appliquée.
@@ -380,7 +417,6 @@ npm run format         # Prettier, sur le front et sur le serveur
 
 ### ⏳ Prévues
 
-- **Production :** `tsc` compile `src/` vers `dist/`, et Docker lance `node dist/index.js`. C'est pour ça que les imports relatifs s'écrivent avec `.js` (`import { app } from "./app.js"`), même quand le fichier s'appelle `app.ts` : c'est le nom qu'il aura une fois compilé. La compatibilité avec le client Prisma sera vérifiée à son installation.
 - **Validation de tout ce qui entre**, avec Zod : fait pour les paramètres d'URL, à faire pour le corps des requêtes (commandes).
 - **Prix en centimes**, en nombres entiers. Pour les commandes, le serveur recalcule lui-même le total : il ne fait jamais confiance à un prix envoyé par le navigateur.
 
@@ -406,7 +442,7 @@ Chaque étape met à jour ce document.
   - [x] erreurs gérées à un seul endroit, et Helmet
 - [x] **5. Le front lit les produits depuis l'API**, avec des états de chargement, d'erreur et de liste vide ; proxy Vite (`/api` vers `127.0.0.1:3000`) en développement ; `src/data/products.ts` supprimé
 - [x] **6. Les tests** (Vitest et Supertest) sur une base de test dédiée
-- [ ] **7. L'API dans Docker** : `Dockerfile` (image en version exacte, utilisateur sans droits d'administration, build `tsc` vers `dist/`), `.dockerignore`, migrations au démarrage, mode développement dans `docker-compose.override.yml`
+- [x] **7. L'API dans Docker** : `Dockerfile` (image en version exacte, utilisateur sans droits d'administration, build `tsc` vers `dist/`), `.dockerignore`, migrations dans un service à part, mode développement dans `docker-compose.override.yml`
 - [ ] **8. Le front dans Docker** :
   - en développement : Vite tourne dans un conteneur, avec rechargement automatique, dans `docker-compose.override.yml` ;
   - en production : une image en plusieurs étapes, où Node construit le front, puis nginx, en version exacte, sert `dist/` ;
