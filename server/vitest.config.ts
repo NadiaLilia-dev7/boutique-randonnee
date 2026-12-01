@@ -18,6 +18,7 @@ export default defineConfig({
   test: {
     fileParallelism: false,
     globalSetup: "./tests/globalSetup.ts",
+    restoreMocks: true,
     setupFiles: "./tests/setup.ts",
   },
 });

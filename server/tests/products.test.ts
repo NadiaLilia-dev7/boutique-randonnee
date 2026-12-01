@@ -66,7 +66,9 @@ describe("GET /api/products/:id", () => {
 
 describe("errors", () => {
   it("hides the details of an unexpected error", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
     vi.spyOn(prisma.product, "findMany").mockRejectedValueOnce(
       new Error("secret detail"),
     );
@@ -75,5 +77,6 @@ describe("errors", () => {
 
     expect(response.status).toBe(500);
     expect(response.body).toEqual({ error: "Internal server error" });
+    expect(consoleError).toHaveBeenCalled();
   });
 });
