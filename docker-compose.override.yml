@@ -15,6 +15,29 @@ services:
         "-c",
         "npx prisma generate && exec node_modules/.bin/tsx watch src/index.ts",
       ]
+    ports:
+      - "127.0.0.1:3000:3000"
     volumes:
       - ./server/src:/app/src
       - ./server/prisma:/app/prisma:ro
+
+  front:
+    image: ${COMPOSE_PROJECT_NAME}-front-dev
+    build:
+      target: dev
+    init: true
+    environment:
+      API_URL: http://api:3000
+    ports: !override
+      - "127.0.0.1:5173:5173"
+    volumes:
+      - ./src:/app/src:ro
+      - ./public:/app/public:ro
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:5173/').then((response) => process.exit(response.ok ? 0 : 1), () => process.exit(1))",
+        ]
