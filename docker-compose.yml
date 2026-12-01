@@ -7,8 +7,6 @@ services:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
-    ports:
-      - "127.0.0.1:${POSTGRES_PORT}:5432"
     volumes:
       - db_data:/var/lib/postgresql/data
     healthcheck:
@@ -18,6 +16,7 @@ services:
       timeout: 5s
       retries: 10
     restart: unless-stopped
+    mem_limit: 512m
 
   migrate:
     build:
@@ -58,6 +57,7 @@ services:
       start_period: 10s
       start_interval: 1s
     restart: unless-stopped
+    mem_limit: 256m
 
   front:
     build:
@@ -76,6 +76,7 @@ services:
       start_period: 10s
       start_interval: 1s
     restart: unless-stopped
+    mem_limit: 128m
 
 volumes:
   db_data:

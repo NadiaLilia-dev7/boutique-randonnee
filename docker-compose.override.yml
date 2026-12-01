@@ -1,11 +1,16 @@
 # Development: Compose adds this file to docker-compose.yml automatically
 services:
+  db:
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT}:5432"
+
   migrate:
     volumes:
       - ./server/prisma:/app/prisma:ro
 
   api:
     image: ${COMPOSE_PROJECT_NAME}-api-dev
+    mem_limit: 1g
     build:
       target: build
     # The client is generated again: src/ comes from the host, where it may be missing
@@ -23,6 +28,7 @@ services:
 
   front:
     image: ${COMPOSE_PROJECT_NAME}-front-dev
+    mem_limit: 1g
     build:
       target: dev
     init: true

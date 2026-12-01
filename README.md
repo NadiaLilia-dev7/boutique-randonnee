@@ -39,6 +39,7 @@ Le suivi des fonctionnalités est détaillé dans le [cahier des charges](./CAHI
 - **Panne de l'API** : les pages affichent un message d'erreur, et le panier sauvegardé n'est pas touché.
 - **Sauvegarde du panier** : il est relu une seule fois au démarrage (`useState(loadCart)`), puis sauvegardé dans `localStorage` à chaque changement avec `useEffect`. Une sauvegarde invalide est ignorée sans faire planter la page.
 - **Deux modes** : en développement, le code est rechargé à chaque modification ; en production, l'API est compilée et nginx sert le site déjà construit.
+- **Limites de mémoire** : la base, l'API et le site ont chacun la leur, pour qu'un problème ne bloque pas les autres.
 - **Même origine** : le site et l'API ont la même adresse, grâce au proxy de Vite en développement et à nginx en production. Le front appelle `/api/products`, sans connaître l'adresse de l'API.
 - **Thème** : la couleur de la marque est définie une seule fois dans `src/index.css`, avec `@theme` de Tailwind.
 
@@ -71,7 +72,7 @@ Le fonctionnement complet est décrit dans [l'architecture](./docs/ARCHITECTURE.
 
 Prérequis : Docker, avec Docker Compose. Node.js 24 n'est nécessaire que pour développer sans Docker et pour lancer les tests.
 
-Les ports 5173 et 3000 (développement) ou 8080 (production) doivent être libres, ainsi que le port 5434, pour la base.
+Les ports 5173, 3000 et 5434 (développement) ou 8080 (production) doivent être libres.
 
 ### 1. La configuration, une seule fois
 
@@ -112,6 +113,7 @@ Le site est sur http://localhost:5173.
 | Adresse  | http://localhost:5173                          | http://localhost:8080                                |
 | Front    | Vite, page mise à jour                         | nginx, site déjà construit                           |
 | API      | tsx, relancée à chaque modification, port 3000 | JavaScript compilé, joignable seulement par nginx    |
+| Base     | joignable sur le port 5434                     | fermée, joignable seulement dans Docker              |
 
 Les deux modes utilisent la même base. Le panier, lui, est sauvegardé par adresse : celui de 5173 n'apparaît pas sur 8080.
 
@@ -150,7 +152,7 @@ Le site est sur http://localhost:5173.
 
 ## Tests
 
-Les tests de l'API utilisent une base à part, `boutique_test`. La base doit tourner, l'API non.
+Les tests de l'API utilisent une base à part, `boutique_test`. La base doit tourner en mode développement ; l'API n'est pas nécessaire. En mode production, la base est fermée et les tests ne la joignent pas.
 
 ```bash
 cd server

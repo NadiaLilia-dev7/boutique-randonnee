@@ -10,19 +10,19 @@ Légende : ✅ fait · ⏳ prévu
 
 Le front React affiche le catalogue et gère le panier. Il demande ses produits à une API REST, qui les lit dans une base PostgreSQL. Le panier reste dans le navigateur (`localStorage`).
 
-| Rôle                                                    | Outil                                                | Version                            | État                          |
-| ------------------------------------------------------- | ---------------------------------------------------- | ---------------------------------- | ----------------------------- |
-| Environnement d'exécution                               | Node.js                                              | 24                                 | ✅                            |
-| Serveur HTTP                                            | Express                                              | 5.3.0                              | ✅                            |
-| Langage, vérification des types                         | TypeScript (`tsc`)                                   | 7.0.2                              | ✅                            |
-| Lancement en développement, rechargement automatique    | tsx                                                  | 4.23.15                            | ✅                            |
-| Base de données                                         | PostgreSQL, dans Docker Compose                      | 17.12                              | ✅                            |
-| API dans Docker                                         | image `node` (Debian allégée)                        | 24.23.0-trixie-slim                | ✅                            |
-| Front dans Docker                                       | images `node` (construction) et `nginx` (production) | 24.23.0-trixie-slim, 1.30.8-trixie | ✅                            |
-| Accès à la base, migrations, données de départ (_seed_) | Prisma (avec `@prisma/adapter-pg`)                   | 7.10.1                             | ✅                            |
-| Validation des entrées et de la configuration           | Zod                                                  | 4.6.7                              | ✅ configuration · ⏳ entrées |
-| Sécurité HTTP                                           | Helmet                                               | 8.3.0                              | ✅                            |
-| Tests                                                   | Vitest, Supertest                                    | 5.1.2, 7.3.2                       | ✅                            |
+| Rôle                                                    | Outil                                                | Version                            | État                                                       |
+| ------------------------------------------------------- | ---------------------------------------------------- | ---------------------------------- | ---------------------------------------------------------- |
+| Environnement d'exécution                               | Node.js                                              | 24                                 | ✅                                                         |
+| Serveur HTTP                                            | Express                                              | 5.3.0                              | ✅                                                         |
+| Langage, vérification des types                         | TypeScript (`tsc`)                                   | 7.0.2                              | ✅                                                         |
+| Lancement en développement, rechargement automatique    | tsx                                                  | 4.23.15                            | ✅                                                         |
+| Base de données                                         | PostgreSQL, dans Docker Compose                      | 17.12                              | ✅                                                         |
+| API dans Docker                                         | image `node` (Debian allégée)                        | 24.23.0-trixie-slim                | ✅                                                         |
+| Front dans Docker                                       | images `node` (construction) et `nginx` (production) | 24.23.0-trixie-slim, 1.30.8-trixie | ✅                                                         |
+| Accès à la base, migrations, données de départ (_seed_) | Prisma (avec `@prisma/adapter-pg`)                   | 7.10.1                             | ✅                                                         |
+| Validation des entrées et de la configuration           | Zod                                                  | 4.6.7                              | ✅ configuration, paramètres d'URL · ⏳ corps des requêtes |
+| Sécurité HTTP                                           | Helmet                                               | 8.3.0                              | ✅                                                         |
+| Tests                                                   | Vitest, Supertest                                    | 5.1.2, 7.3.2                       | ✅                                                         |
 
 ---
 
@@ -32,7 +32,7 @@ Tout tourne dans Docker, en quatre services. Le projet Compose s'appelle « bout
 
 | Service   | Rôle                                                | Développement          | Production                              |
 | --------- | --------------------------------------------------- | ---------------------- | --------------------------------------- |
-| `db`      | PostgreSQL 17.12                                    | `127.0.0.1:5434`       | `127.0.0.1:5434`                        |
+| `db`      | PostgreSQL 17.12                                    | `127.0.0.1:5434`       | aucun port publié                       |
 | `migrate` | attend `db`, applique les migrations, puis s'arrête | aucun port             | aucun port                              |
 | `api`     | attend `migrate`, puis Express                      | tsx, `127.0.0.1:3000`  | `node dist/index.js`, aucun port publié |
 | `front`   | attend `api`, puis envoie le site                   | Vite, `127.0.0.1:5173` | nginx, `127.0.0.1:8080`                 |
@@ -49,7 +49,7 @@ Navigateur → localhost:8080 → front (nginx) ── /api/ ─→ api:3000 →
 - **Les noms des services** : dans Docker, `db` et `api` sont des adresses. `127.0.0.1`, dans un conteneur, désigne le conteneur lui-même.
 - **Sans Docker** : l'API et le front peuvent aussi tourner sur la machine (`npm run dev`). Il faut alors arrêter les conteneurs `api` et `front`, qui utilisent les mêmes ports, `3000` et `5173`.
 - **Le proxy de Vite** (`vite.config.ts`) : en développement, le navigateur ne parle qu'à `localhost:5173`. Vite transmet à l'API toutes les adresses qui commencent par `/api`. Il trouve l'API avec `API_URL` (`http://api:3000` dans Docker), sinon à `http://127.0.0.1:3000`. Le front et l'API ont donc la même origine, et le code du front n'écrit jamais l'adresse de l'API. Si l'API est arrêtée, Vite répond une erreur à sa place. En production, nginx fait le même travail.
-- Les ports `5432` et `5433` de la machine de développement sont déjà pris par d'autres projets : la base de la boutique est publiée sur `5434`.
+- Les ports `5432` et `5433` de la machine de développement sont déjà pris par d'autres projets : la base de la boutique est publiée sur `5434`, en développement seulement. Si la production est lancée sur cette machine, les tests ne joignent plus la base : il faut revenir en développement.
 - **Les données** sont dans le volume `boutique_db_data` : le conteneur peut être supprimé et recréé sans perte.
 - **`healthcheck`** : Docker lance `pg_isready` toutes les 5 secondes. `docker compose ps` affiche `(healthy)` quand la base accepte vraiment les connexions. `migrate` attend cet état. Le `healthcheck` de l'API appelle `/api/health`, celui du front demande la page d'accueil.
 - **L'ordre de démarrage** : `db` en bonne santé, puis `migrate` terminé sans erreur, puis `api` en bonne santé, puis `front`. Si une migration échoue, ni l'API ni le front ne démarrent.
@@ -74,7 +74,7 @@ boutique/
 ├── .env.example                 modèle du .env, sans mot de passe (dans Git)
 ├── .gitignore                   ce que Git ignore, dont .env, node_modules et le client Prisma généré
 ├── docker-compose.yml           les quatre services, et le volume db_data
-├── docker-compose.override.yml  le mode développement : tsx et Vite, code monté depuis la machine
+├── docker-compose.override.yml  le mode développement : tsx et Vite, code monté, ports de la base et de l'API
 ├── docs/
 │   └── ARCHITECTURE.md          ce document
 └── server/                      ← l'API ; les commandes npm du serveur se lancent depuis ce dossier
@@ -246,6 +246,16 @@ Si l'API est arrêtée en production, le site s'affiche toujours. nginx répond 
 
 Au démarrage, nginx affiche un avertissement sur la directive `user` : sans danger, il tourne déjà sans droits d'administration.
 
+### Les limites de mémoire
+
+| Service | Production (`docker-compose.yml`) | Développement (`docker-compose.override.yml`) |
+| ------- | --------------------------------- | --------------------------------------------- |
+| `db`    | 512 Mo                            | 512 Mo                                        |
+| `api`   | 256 Mo                            | 1 Go                                          |
+| `front` | 128 Mo                            | 1 Go                                          |
+
+`mem_limit` de `docker-compose.yml` s'applique aussi en développement, sauf si l'override le remplace : avec 128 Mo, Vite serait arrêté par Docker (code 137). `migrate`, qui s'arrête tout seul, n'a pas de limite. Les images se construisent hors de ces limites.
+
 ### Trois pièges de lecture
 
 1. **La fonction d'une route n'est appelée nulle part dans le code.** C'est Express qui l'appelle quand une requête arrive sur son URL.
@@ -305,13 +315,13 @@ Les valeurs propres à une machine sont dans `.env`, à la racine de `boutique/`
 | `POSTGRES_USER`     | `docker-compose.yml` (création de la base, `healthcheck`) | L'utilisateur de la base                                                                       |
 | `POSTGRES_PASSWORD` | `docker-compose.yml` (création de la base)                | Son mot de passe, généré avec `openssl rand -hex 24`                                           |
 | `POSTGRES_DB`       | `docker-compose.yml` (création de la base, `healthcheck`) | Le nom de la base                                                                              |
-| `POSTGRES_PORT`     | `docker-compose.yml` (port publié)                        | Le port de la machine qui mène à la base (`5434`)                                              |
+| `POSTGRES_PORT`     | `docker-compose.override.yml` (port publié)               | Le port de la machine qui mène à la base (`5434`)                                              |
 | `DATABASE_URL`      | `server/prisma.config.ts`, `server/src/config.ts`         | L'adresse complète de la base, pour Prisma : `postgresql://boutique:…@127.0.0.1:5434/boutique` |
 | `HOST`              | `server/src/config.ts`                                    | L'adresse sur laquelle l'API écoute                                                            |
 | `PORT`              | `server/src/config.ts`                                    | Le port de l'API (`3000`)                                                                      |
 
 - **Le mot de passe apparaît deux fois** dans `.env` : dans `POSTGRES_PASSWORD` et dans `DATABASE_URL`. C'est la méthode standard de Prisma, choisie plutôt que de fabriquer l'adresse dans le code. Pour le changer : les deux lignes, et PostgreSQL. Dans Docker, Compose fabrique `DATABASE_URL` à partir des `POSTGRES_*`.
-- `DATABASE_URL` vise `127.0.0.1`, comme le port publié dans `docker-compose.yml`, et non `localhost`, qui peut désigner l'adresse IPv6 `::1` sur certaines machines.
+- `DATABASE_URL` vise `127.0.0.1`, comme le port publié dans `docker-compose.override.yml`, et non `localhost`, qui peut désigner l'adresse IPv6 `::1` sur certaines machines.
 - Docker Compose lit le `.env` de son dossier et remplace chaque `${...}` de `docker-compose.yml` par sa valeur : le mot de passe n'est jamais écrit dans un fichier suivi par Git.
 - **`POSTGRES_USER`, `POSTGRES_PASSWORD` et `POSTGRES_DB` ne créent la base qu'au premier démarrage**, quand le volume est vide et que PostgreSQL crée la base. Changer le mot de passe dans `.env` ensuite ne change rien dans la base : il faut aussi le changer dans PostgreSQL.
 - Le mot de passe est en hexadécimal (`0-9`, `a-f`) : sans `@`, `:` ou `/`, il ne casse pas l'adresse de connexion que Prisma utilisera.
@@ -359,7 +369,7 @@ npx prisma migrate status                            # compare les migrations du
 - **Version de Node des images** (`24.23.0-trixie-slim`), écrite trois fois : deux dans `server/Dockerfile`, une dans `Dockerfile`. À mettre à jour à la main, partout.
 - **Identifiant de l'utilisateur** : en développement, le conteneur `api` écrit `server/src/generated` avec l'identifiant 1000. Sur un Linux où le propriétaire du dossier en a un autre, il ne pourra pas écrire.
 - **Le panier n'est pas partagé entre 5173 et 8080** : `localStorage` dépend de l'adresse.
-- **Port de la base en production** : `db` est encore publiée sur `127.0.0.1:5434`. À déplacer dans l'override avant la mise en ligne.
+- **Sauvegardes de la base :** ni copie automatique, ni test de restauration pour l'instant, parce que les données viennent du _seed_. À faire avant les commandes.
 - **Arrêt de l'API :** Node s'arrête tout de suite, sans finir les requêtes en cours. Un arrêt propre (`SIGTERM`) est à prévoir avant les commandes.
 - **Pas de CORS pour l'instant :** le proxy de Vite en développement, puis nginx en production, donnent au front et à l'API la même origine, donc le navigateur n'en a pas besoin. À revoir à la mise en ligne, si les deux sont hébergés séparément.
 - **Contrainte `CHECK (price_in_cents >= 0)`** sur la table `products`, par une migration, au plus tard avant les commandes : la base refusera elle-même un prix négatif.
@@ -419,7 +429,7 @@ docker compose down            # arrête et supprime les conteneurs ; le volume,
 ```bash
 # depuis boutique/server/
 npm run typecheck      # vérifie les types du serveur
-npm test               # lance les tests de l'API (la base Docker doit tourner ; l'API, non)
+npm test               # lance les tests de l'API (la base doit tourner en mode développement ; l'API, non)
 
 # depuis boutique/
 npm run lint           # oxlint, sur le front et sur le serveur
@@ -441,7 +451,8 @@ npm run format         # Prettier, sur le front et sur le serveur
 - **Image de l'API :** construite en plusieurs étapes, lancée par un utilisateur sans droits d'administration, sans `.env`, sans tests et sans outils de développement. Aucun secret dans l'image : les valeurs arrivent au démarrage.
 - **Production :** `tsc` compile `src/` vers `dist/`, et Docker lance `node dist/index.js`. C'est pour ça que les imports relatifs s'écrivent avec `.js` (`import { app } from "./app.js"`), même quand le fichier s'appelle `app.ts` : c'est le nom qu'il aura une fois compilé.
 - **Image du front :** en production, nginx sans Node ni code source, lancé sans droits d'administration.
-- **Un seul service publié pour l'application en production :** le site. L'API n'est joignable que par nginx.
+- **Un seul service publié en production :** le site. L'API n'est joignable que par nginx, la base seulement à l'intérieur de Docker.
+- **Une limite de mémoire par service** (`db`, `api`, `front`) : un problème dans l'un ne bloque pas les autres.
 - **API sans mémoire entre deux requêtes :** rien n'est gardé dans le processus, donc plusieurs exemplaires peuvent tourner derrière nginx, en production (`--scale api=3`, vérifié).
 - **Migrations dans un service à part**, terminé avant le démarrage de l'API.
 - **Nom du projet fixé** (`name: boutique` dans `docker-compose.yml`) : sans lui, Compose prend le nom du dossier, et renommer le dossier ferait démarrer la base sur un volume neuf, vide.
@@ -471,7 +482,7 @@ npm run format         # Prettier, sur le front et sur le serveur
 Chaque étape met à jour ce document.
 
 - [x] **1. Serveur minimal** : Express et TypeScript, `GET /api/health`
-- [x] **2. PostgreSQL 17** dans `docker-compose.yml`, à la racine de `boutique/` : port `127.0.0.1:5434`, volume nommé, `healthcheck` avec `pg_isready`, `.env` (ajouté au `.gitignore`) et `.env.example`
+- [x] **2. PostgreSQL 17** dans `docker-compose.yml`, à la racine de `boutique/` : port `127.0.0.1:5434` (depuis : en développement seulement), volume nommé, `healthcheck` avec `pg_isready`, `.env` (ajouté au `.gitignore`) et `.env.example`
 - [x] **3. Prisma** : le modèle `Product`, la première migration, et un _seed_ avec les 12 produits actuels
   - [x] installation (7.10.1, override d'`effect`), `DATABASE_URL`, `prisma.config.ts`, schéma, client généré
   - [x] première migration, relue avant d'être appliquée
@@ -494,3 +505,4 @@ Chaque étape met à jour ce document.
   - le but : `docker compose up`, depuis `boutique/`, lance `db`, `api` et `front`.
 - [x] **9. La documentation** : ce document, le README et le cahier des charges
 - [ ] **10. Plus tard** : les commandes (`POST /api/orders`, total calculé par le serveur, transaction), puis la mise en ligne
+  - [x] préparation de la mise en ligne : base fermée en production, limites de mémoire
