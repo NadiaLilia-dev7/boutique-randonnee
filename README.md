@@ -2,6 +2,8 @@
 
 Boutique en ligne de matériel de randonnée : un front React, TypeScript et Tailwind CSS, et une API Express qui lit les produits dans une base PostgreSQL. Le tout se lance avec Docker Compose.
 
+**La boutique en ligne : [https://boutique.ghnadia.fr](https://boutique.ghnadia.fr)**
+
 ![Page d'accueil de la boutique](docs/apercu.png)
 
 ## Fonctionnalités
@@ -27,6 +29,8 @@ Le suivi des fonctionnalités est détaillé dans le [cahier des charges](./CAHI
 - PostgreSQL 17 avec Prisma 7
 - Docker Compose pour la base, les migrations, l'API et le front
 - nginx pour servir le site en production
+- Caddy pour le HTTPS sur le serveur en ligne, avec un certificat Let's Encrypt
+- Un serveur privé virtuel (VPS) sous Ubuntu, pour la mise en ligne
 - Vitest et Supertest pour les tests de l'API
 - oxlint et Prettier
 
@@ -67,6 +71,12 @@ docker-compose.override.yml   le mode développement
 ```
 
 Le fonctionnement complet est décrit dans [l'architecture](./docs/ARCHITECTURE.md).
+
+## En ligne
+
+La boutique tourne sur un serveur privé virtuel (VPS) sous Ubuntu, avec Docker Compose en mode production. Caddy reçoit les visites en HTTPS, obtient et renouvelle seul le certificat, puis les transmet au site. Le serveur n'accepte que les connexions SSH par clé, et son pare-feu n'ouvre que les ports 22, 80 et 443.
+
+Le détail est dans [l'architecture](./docs/ARCHITECTURE.md), section « La version en ligne ».
 
 ## Installation
 

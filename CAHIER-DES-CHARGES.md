@@ -105,11 +105,12 @@ Docker Compose les lance dans le bon ordre. Chaque service a son conteneur : il 
 - [x] Lancer la base, l'API et le site avec Docker Compose
 - [x] Mode développement, avec rechargement automatique
 - [x] Mode production, avec nginx
+- [x] Mise en ligne sur un serveur sécurisé, en HTTPS : https://boutique.ghnadia.fr
 
 ## La suite
 
 - [ ] Enregistrer des commandes, avec un total calculé par le serveur
-- [ ] Mettre la boutique en ligne
+- [x] Mettre la boutique en ligne
 
 ## Limites connues
 

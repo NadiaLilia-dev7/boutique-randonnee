@@ -19,6 +19,8 @@ Le front React affiche le catalogue et gère le panier. Il demande ses produits 
 | Base de données                                         | PostgreSQL, dans Docker Compose                      | 17.12                              | ✅                                                         |
 | API dans Docker                                         | image `node` (Debian allégée)                        | 24.23.0-trixie-slim                | ✅                                                         |
 | Front dans Docker                                       | images `node` (construction) et `nginx` (production) | 24.23.0-trixie-slim, 1.30.8-trixie | ✅                                                         |
+| Serveur en ligne                                        | VPS OVHcloud, Ubuntu 26.04 LTS                       | —                                  | ✅                                                         |
+| HTTPS et nom de domaine                                 | Caddy, certificat Let's Encrypt                      | 2.11.9                             | ✅                                                         |
 | Accès à la base, migrations, données de départ (_seed_) | Prisma (avec `@prisma/adapter-pg`)                   | 7.10.1                             | ✅                                                         |
 | Validation des entrées et de la configuration           | Zod                                                  | 4.6.7                              | ✅ configuration, paramètres d'URL · ⏳ corps des requêtes |
 | Sécurité HTTP                                           | Helmet                                               | 8.3.0                              | ✅                                                         |
@@ -366,12 +368,13 @@ npx prisma migrate status                            # compare les migrations du
 
 - **`prisma generate` échoue si `DATABASE_URL` est absente**, parce que `prisma.config.ts` la demande avec `env(…)`, alors que la génération ne se connecte pas à la base. Réglé dans l'image Docker ; à prévoir dans l'intégration continue, où il n'y a pas de `.env`.
 - **Faille `cross-spawn@7.0.6`** (critique, Windows seulement) : elle vient d'un outil de développement de Prisma, absent de l'image de production. Le correctif est très récent : `npm audit fix` dans `server/`, dans un commit à part, à partir du 8 décembre 2026.
+- **Version de Caddy** (`2.11.9`), écrite dans `~/apps/caddy/compose.yaml`, sur le serveur : à mettre à jour à la main, comme celles des autres images.
 - **Version de Node des images** (`24.23.0-trixie-slim`), écrite trois fois : deux dans `server/Dockerfile`, une dans `Dockerfile`. À mettre à jour à la main, partout.
 - **Identifiant de l'utilisateur** : en développement, le conteneur `api` écrit `server/src/generated` avec l'identifiant 1000. Sur un Linux où le propriétaire du dossier en a un autre, il ne pourra pas écrire.
 - **Le panier n'est pas partagé entre 5173 et 8080** : `localStorage` dépend de l'adresse.
-- **Sauvegardes de la base :** ni copie automatique, ni test de restauration pour l'instant, parce que les données viennent du _seed_. À faire avant les commandes.
+- **Sauvegardes de la base :** en ligne, seule la sauvegarde d'OVHcloud existe (24 heures, tout le serveur). Ni copie de la base ailleurs, ni test de restauration pour l'instant, parce que les données viennent du _seed_. À faire avant les commandes.
 - **Arrêt de l'API :** Node s'arrête tout de suite, sans finir les requêtes en cours. Un arrêt propre (`SIGTERM`) est à prévoir avant les commandes.
-- **Pas de CORS pour l'instant :** le proxy de Vite en développement, puis nginx en production, donnent au front et à l'API la même origine, donc le navigateur n'en a pas besoin. À revoir à la mise en ligne, si les deux sont hébergés séparément.
+- **Pas de CORS :** le proxy de Vite en développement, puis nginx en production (derrière Caddy en ligne), donnent au front et à l'API la même origine, donc le navigateur n'en a pas besoin. À revoir seulement si le front et l'API sont un jour hébergés séparément.
 - **Contrainte `CHECK (price_in_cents >= 0)`** sur la table `products`, par une migration, au plus tard avant les commandes : la base refusera elle-même un prix négatif.
 
 ---
@@ -438,7 +441,114 @@ npm run format         # Prettier, sur le front et sur le serveur
 
 ---
 
-## 10. Bonnes pratiques
+## 10. La version en ligne
+
+La boutique est en ligne sur **https://boutique.ghnadia.fr**, sur un serveur privé virtuel (VPS) OVHcloud sous Ubuntu 26.04 LTS. Elle y tourne en **mode production**, avec les mêmes fichiers que sur la machine de développement.
+
+```text
+Navigateur : https://boutique.ghnadia.fr
+ → DNS : boutique.ghnadia.fr → adresse IPv4 du serveur   zone DNS chez OVHcloud
+ → pare-feu ufw : seuls 22, 80 et 443 sont ouverts
+ → Caddy, ports 80 et 443 : HTTPS (Let's Encrypt)       ~/apps/caddy, hors de ce dépôt
+ → 127.0.0.1:8080 : front (nginx)                        ~/apps/boutique, ce dépôt
+     → /api/ → api:3000 → db:5432                        à l'intérieur de Docker
+```
+
+### Le nom de domaine et la zone DNS
+
+| Enregistrement                             | Rôle                                                                    |
+| ------------------------------------------ | ----------------------------------------------------------------------- |
+| `boutique` → `A` → adresse IPv4 du serveur | mène les visiteurs au serveur                                           |
+| `NS`, `MX`, `SPF`                          | gardés tels qu'OVHcloud les a créés : serveurs de la zone et messagerie |
+
+- Les enregistrements par défaut qui menaient à une page d'attente d'OVHcloud (`@`, `www`, `ftp` et deux `TXT`) ont été supprimés.
+- Pas d'enregistrement `AAAA` (IPv6) : l'IPv4 suffit.
+- Le domaine se renouvelle chaque année ; la première échéance est en décembre 2027.
+
+### Le serveur
+
+| Réglage                                                                                                                                       | Pourquoi                                                  |
+| --------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| Connexion SSH **par clé seulement**, avec un utilisateur dédié ; `root` et les mots de passe refusés (`/etc/ssh/sshd_config.d/00-acces.conf`) | un mot de passe peut être deviné, une clé non             |
+| Empreinte du serveur vérifiée par la console KVM d'OVHcloud                                                                                   | la première connexion SSH arrivait bien sur ce serveur    |
+| Pare-feu `ufw` : 22, 80 et 443 en TCP, IPv4 et IPv6                                                                                           | tout le reste est fermé                                   |
+| Mises à jour de sécurité automatiques (`unattended-upgrades`)                                                                                 | les correctifs s'installent chaque jour                   |
+| Docker depuis le dépôt officiel de Docker, journaux en mode `local`, 10 Mo par fichier                                                        | les journaux ne remplissent pas le disque                 |
+| Swap de 2 Go                                                                                                                                  | de la marge pendant la construction des images            |
+| Sauvegarde automatique d'OVHcloud, une par jour, gardée 24 heures                                                                             | la restaurer **efface tout le serveur** : dernier recours |
+
+**Docker passe par-dessus `ufw`** : un port publié par Docker est joignable même si le pare-feu le ferme. C'est pour ça que, en production, seul `front` publie un port, et sur `127.0.0.1` seulement. Vérifié de l'extérieur : 3000, 5432, 5434 et 8080 ne répondent pas.
+
+### La boutique sur le serveur
+
+- Le dépôt est cloné en HTTPS dans `~/apps/boutique` : il est public, donc le serveur n'a aucun accès au compte GitHub.
+- Le `.env` du serveur est créé à partir de `.env.example`, lisible par son seul propriétaire. Le mot de passe de la base y est généré **sur le serveur**, en hexadécimal, et n'a jamais été affiché.
+- Il contient aussi `COMPOSE_FILE=docker-compose.yml` : sur le serveur, `docker compose` lance **toujours la production**, jamais le mode développement.
+- Les 12 produits ont été enregistrés une fois : `docker compose run --rm migrate npx prisma db seed`.
+
+### Caddy, hors de ce dépôt
+
+Caddy servira à tous les projets du serveur : il a son propre dossier, `~/apps/caddy`.
+
+```yaml
+# ~/apps/caddy/compose.yaml
+name: caddy
+
+services:
+  caddy:
+    image: caddy:2.11.9
+    network_mode: host
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    restart: unless-stopped
+    mem_limit: 128m
+
+volumes:
+  caddy_data:
+  caddy_config:
+```
+
+```text
+# ~/apps/caddy/Caddyfile
+boutique.ghnadia.fr {
+	reverse_proxy 127.0.0.1:8080
+}
+```
+
+- **`network_mode: host`** : Caddy utilise directement les ports 80 et 443 du serveur. Docker ne publie aucun port pour lui, donc le pare-feu s'applique.
+- **`caddy_data`** garde les certificats : ils survivent à un redémarrage ou à une nouvelle version de Caddy.
+- Caddy obtient le certificat, le **renouvelle** avant son expiration, et redirige `http://` vers `https://` (code `308`).
+- **Un nouveau projet** : un enregistrement DNS, un port libre sur `127.0.0.1`, et trois lignes dans le `Caddyfile`, puis `docker compose exec -w /etc/caddy caddy caddy reload`, depuis `~/apps/caddy`.
+
+### Mettre le site à jour
+
+```bash
+# sur la machine de développement, une fois le commit poussé
+ssh vps                               # alias défini dans ~/.ssh/config
+
+# sur le serveur
+cd ~/apps/boutique
+git log -1 --format=%h                # noter la version en place
+git pull --ff-only
+docker compose up -d --build --wait   # migrate applique les nouvelles migrations avant l'API
+docker compose ps -a                  # db, api, front (healthy), migrate Exited (0)
+```
+
+**Revenir à la version d'avant :** `git switch --detach <version notée>`, puis la même commande `up`. Une migration déjà appliquée n'est pas annulée pour autant : copier la base avant toute mise à jour qui en contient une.
+
+**Avant la mise à jour suivante :** revenir sur `main` avec `git switch main`, sinon `git pull` refuse de s'exécuter.
+
+### Vérifié le 3 décembre 2026
+
+- `https://boutique.ghnadia.fr/`, `/panier` et `/api/products` répondent `200`, avec un certificat Let's Encrypt valide ; `http://` est redirigé vers `https://`.
+- De l'extérieur, les ports 3000, 5432, 5434 et 8080 ne répondent pas.
+- Après un redémarrage du serveur, Caddy, `front`, `api` et `db` reviennent seuls, avec les 12 produits.
+
+---
+
+## 11. Bonnes pratiques
 
 ### Appliquées
 
@@ -464,6 +574,9 @@ npm run format         # Prettier, sur le front et sur le serveur
 - **Erreurs gérées à un seul endroit**, en JSON, sans jamais renvoyer de détail interne au client.
 - **Chaque route a ses tests**, sur une base dédiée (`boutique_test`), construite par les migrations et vidée avant chaque test. Un garde-fou vérifie le nom de la base avant de vider.
 - **Helmet** : en-têtes de sécurité, et `X-Powered-By: Express` retiré.
+- **Serveur en ligne fermé à clé :** SSH par clé seulement, sans `root` ; pare-feu limité à 22, 80 et 443 ; mises à jour de sécurité automatiques ; empreinte du serveur vérifiée hors SSH.
+- **HTTPS automatique** avec Caddy, et redirection de `http://` vers `https://`.
+- **Secrets du serveur générés sur le serveur**, jamais affichés ni copiés ailleurs.
 - **API joignable seulement depuis la machine** en développement (`HOST=127.0.0.1`).
 - **Chaque état est prévu dans le front :** chargement, erreur, catalogue vide, recherche sans résultat. Une erreur de l'API ne vide jamais le panier.
 - **Une seule demande des produits**, dans `App`, pour toutes les pages.
@@ -477,7 +590,7 @@ npm run format         # Prettier, sur le front et sur le serveur
 
 ---
 
-## 11. Feuille de route
+## 12. Feuille de route
 
 Chaque étape met à jour ce document.
 
@@ -504,5 +617,9 @@ Chaque étape met à jour ce document.
   - nginx transmet `/api` au service `api`, et renvoie `index.html` pour les routes de React Router comme `/panier` ;
   - le but : `docker compose up`, depuis `boutique/`, lance `db`, `api` et `front`.
 - [x] **9. La documentation** : ce document, le README et le cahier des charges
-- [ ] **10. Plus tard** : les commandes (`POST /api/orders`, total calculé par le serveur, transaction), puis la mise en ligne
-  - [x] préparation de la mise en ligne : base fermée en production, limites de mémoire
+- [x] **10. La mise en ligne** : https://boutique.ghnadia.fr
+  - [x] préparation : base fermée en production, limites de mémoire
+  - [x] serveur sécurisé : clé SSH, pare-feu, mises à jour automatiques
+  - [x] Docker, puis la boutique en production
+  - [x] nom de domaine, zone DNS, Caddy et HTTPS
+- [ ] **11. Plus tard** : les commandes (`POST /api/orders`, total calculé par le serveur, transaction), l'intégration continue (GitHub Actions), puis le contrôle final et la version 1.0.0
