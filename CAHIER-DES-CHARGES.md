@@ -44,6 +44,7 @@ Docker Compose les lance dans le bon ordre. Chaque service a son conteneur : il 
 | Servir le site en production         | nginx               | Un serveur web fait pour envoyer des fichiers             |
 | Lancer le même projet partout        | Docker              | Les mêmes versions sur chaque machine                     |
 | Garder un code homogène              | oxlint et Prettier  | Des règles identiques pour tous les fichiers              |
+| Vérifier chaque envoi sur GitHub     | GitHub Actions      | Tout est revérifié sur une machine neuve                  |
 
 ## Bonnes pratiques appliquées
 
@@ -57,6 +58,7 @@ Docker Compose les lance dans le bon ordre. Chaque service a son conteneur : il 
 ### Fonctionnelle
 
 - 14 tests automatiques de l'API, sur une base séparée
+- Format, lint, builds et tests relancés automatiquement à chaque envoi sur GitHub
 - Chaque situation prévue : chargement, panne, catalogue vide, recherche sans résultat
 - Une panne de l'API ne vide jamais le panier
 - Structure de la base modifiée uniquement par des migrations
@@ -106,6 +108,7 @@ Docker Compose les lance dans le bon ordre. Chaque service a son conteneur : il 
 - [x] Mode développement, avec rechargement automatique
 - [x] Mode production, avec nginx
 - [x] Mise en ligne sur un serveur sécurisé, en HTTPS : https://boutique.ghnadia.fr
+- [x] Vérification automatique de chaque envoi sur GitHub (intégration continue)
 
 ## La suite
 

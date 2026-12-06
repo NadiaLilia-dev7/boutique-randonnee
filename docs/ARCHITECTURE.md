@@ -10,21 +10,22 @@ Légende : ✅ fait · ⏳ prévu
 
 Le front React affiche le catalogue et gère le panier. Il demande ses produits à une API REST, qui les lit dans une base PostgreSQL. Le panier reste dans le navigateur (`localStorage`).
 
-| Rôle                                                    | Outil                                                | Version                            | État                                                       |
-| ------------------------------------------------------- | ---------------------------------------------------- | ---------------------------------- | ---------------------------------------------------------- |
-| Environnement d'exécution                               | Node.js                                              | 24                                 | ✅                                                         |
-| Serveur HTTP                                            | Express                                              | 5.3.0                              | ✅                                                         |
-| Langage, vérification des types                         | TypeScript (`tsc`)                                   | 7.0.2                              | ✅                                                         |
-| Lancement en développement, rechargement automatique    | tsx                                                  | 4.23.15                            | ✅                                                         |
-| Base de données                                         | PostgreSQL, dans Docker Compose                      | 17.12                              | ✅                                                         |
-| API dans Docker                                         | image `node` (Debian allégée)                        | 24.23.0-trixie-slim                | ✅                                                         |
-| Front dans Docker                                       | images `node` (construction) et `nginx` (production) | 24.23.0-trixie-slim, 1.30.8-trixie | ✅                                                         |
-| Serveur en ligne                                        | VPS OVHcloud, Ubuntu 26.04 LTS                       | —                                  | ✅                                                         |
-| HTTPS et nom de domaine                                 | Caddy, certificat Let's Encrypt                      | 2.11.9                             | ✅                                                         |
-| Accès à la base, migrations, données de départ (_seed_) | Prisma (avec `@prisma/adapter-pg`)                   | 7.10.1                             | ✅                                                         |
-| Validation des entrées et de la configuration           | Zod                                                  | 4.6.7                              | ✅ configuration, paramètres d'URL · ⏳ corps des requêtes |
-| Sécurité HTTP                                           | Helmet                                               | 8.3.0                              | ✅                                                         |
-| Tests                                                   | Vitest, Supertest                                    | 5.1.2, 7.3.2                       | ✅                                                         |
+| Rôle                                                    | Outil                                                     | Version                            | État                                                       |
+| ------------------------------------------------------- | --------------------------------------------------------- | ---------------------------------- | ---------------------------------------------------------- |
+| Environnement d'exécution                               | Node.js                                                   | 24                                 | ✅                                                         |
+| Serveur HTTP                                            | Express                                                   | 5.3.0                              | ✅                                                         |
+| Langage, vérification des types                         | TypeScript (`tsc`)                                        | 7.0.2                              | ✅                                                         |
+| Lancement en développement, rechargement automatique    | tsx                                                       | 4.23.15                            | ✅                                                         |
+| Base de données                                         | PostgreSQL, dans Docker Compose                           | 17.12                              | ✅                                                         |
+| API dans Docker                                         | image `node` (Debian allégée)                             | 24.23.0-trixie-slim                | ✅                                                         |
+| Front dans Docker                                       | images `node` (construction) et `nginx` (production)      | 24.23.0-trixie-slim, 1.30.8-trixie | ✅                                                         |
+| Serveur en ligne                                        | VPS OVHcloud, Ubuntu 26.04 LTS                            | —                                  | ✅                                                         |
+| HTTPS et nom de domaine                                 | Caddy, certificat Let's Encrypt                           | 2.11.9                             | ✅                                                         |
+| Accès à la base, migrations, données de départ (_seed_) | Prisma (avec `@prisma/adapter-pg`)                        | 7.10.1                             | ✅                                                         |
+| Validation des entrées et de la configuration           | Zod                                                       | 4.6.7                              | ✅ configuration, paramètres d'URL · ⏳ corps des requêtes |
+| Sécurité HTTP                                           | Helmet                                                    | 8.3.0                              | ✅                                                         |
+| Tests                                                   | Vitest, Supertest                                         | 5.1.2, 7.3.2                       | ✅                                                         |
+| Intégration continue                                    | GitHub Actions (`actions/checkout`, `actions/setup-node`) | 7.0.1, 7.1.0                       | ✅                                                         |
 
 ---
 
@@ -77,6 +78,7 @@ boutique/
 ├── .gitignore                   ce que Git ignore, dont .env, node_modules et le client Prisma généré
 ├── docker-compose.yml           les quatre services, et le volume db_data
 ├── docker-compose.override.yml  le mode développement : tsx et Vite, code monté, ports de la base et de l'API
+├── .github/workflows/ci.yml     l'intégration continue : les vérifications lancées par GitHub à chaque push
 ├── docs/
 │   └── ARCHITECTURE.md          ce document
 └── server/                      ← l'API ; les commandes npm du serveur se lancent depuis ce dossier
@@ -366,10 +368,12 @@ npx prisma migrate status                            # compare les migrations du
 
 ### ⏳ À ne pas oublier
 
-- **`prisma generate` échoue si `DATABASE_URL` est absente**, parce que `prisma.config.ts` la demande avec `env(…)`, alors que la génération ne se connecte pas à la base. Réglé dans l'image Docker ; à prévoir dans l'intégration continue, où il n'y a pas de `.env`.
-- **Faille `cross-spawn@7.0.6`** (critique, Windows seulement) : elle vient d'un outil de développement de Prisma, absent de l'image de production. Le correctif est très récent : `npm audit fix` dans `server/`, dans un commit à part, à partir du 8 décembre 2026.
+- **`prisma generate` échoue si `DATABASE_URL` est absente**, parce que `prisma.config.ts` la demande avec `env(…)`, alors que la génération ne se connecte pas à la base. Réglé dans l'image Docker, et dans l'intégration continue, où `ci.yml` donne la variable.
+- **Faille `cross-spawn@7.0.6`** (critique, Windows seulement) : elle vient d'un outil de développement de Prisma, absent de l'image de production. Le correctif est très récent : `npm audit fix` dans `server/`, dans un commit à part, à partir du 8 décembre 2026. Ensuite seulement, ajouter `npm audit` à l'intégration continue.
 - **Version de Caddy** (`2.11.9`), écrite dans `~/apps/caddy/compose.yaml`, sur le serveur : à mettre à jour à la main, comme celles des autres images.
-- **Version de Node des images** (`24.23.0-trixie-slim`), écrite trois fois : deux dans `server/Dockerfile`, une dans `Dockerfile`. À mettre à jour à la main, partout.
+- **Version de Node** (`24.23.0`), écrite cinq fois : deux dans `server/Dockerfile` et une dans `Dockerfile` (`24.23.0-trixie-slim`), deux dans `.github/workflows/ci.yml`. À mettre à jour à la main, partout.
+- **Version de PostgreSQL** (`17.12-trixie`), écrite deux fois : dans `docker-compose.yml` et dans `ci.yml`.
+- **Versions des actions** dans `ci.yml`, fixées par leur code de commit. Pour les mettre à jour : relever la nouvelle version et son code de commit sur le dépôt de l'action, puis changer le code **et** le commentaire. `setup-node` est en 7.1.0 : la 7.2.0 n'avait que quatre jours quand le workflow a été écrit.
 - **Identifiant de l'utilisateur** : en développement, le conteneur `api` écrit `server/src/generated` avec l'identifiant 1000. Sur un Linux où le propriétaire du dossier en a un autre, il ne pourra pas écrire.
 - **Le panier n'est pas partagé entre 5173 et 8080** : `localStorage` dépend de l'adresse.
 - **Sauvegardes de la base :** en ligne, seule la sauvegarde d'OVHcloud existe (24 heures, tout le serveur). Ni copie de la base ailleurs, ni test de restauration pour l'instant, parce que les données viennent du _seed_. À faire avant les commandes.
@@ -548,7 +552,55 @@ docker compose ps -a                  # db, api, front (healthy), migrate Exited
 
 ---
 
-## 11. Bonnes pratiques
+## 11. L'intégration continue
+
+À chaque push sur `main`, et à chaque _pull request_, GitHub Actions lance `.github/workflows/ci.yml` sur des machines neuves. Rien n'y est installé d'avance : le projet est installé depuis `package-lock.json`, comme sur un nouvel ordinateur. Le résultat s'affiche dans l'onglet **Actions** du dépôt, et sur le badge en haut du README.
+
+| Tâche   | Où             | Étapes, dans l'ordre                                                              |
+| ------- | -------------- | --------------------------------------------------------------------------------- |
+| `Front` | à la racine    | `npm ci`, `npm run format:check`, `npm run lint`, `npm run build`                 |
+| `API`   | dans `server/` | `npm ci`, `npm run db:generate`, `npm run typecheck`, `npm run build`, `npm test` |
+
+Les deux tâches tournent en même temps, chacune sur sa machine. Une étape qui échoue arrête sa tâche, et le passage devient rouge.
+
+### La base des tests
+
+La tâche `API` a son propre PostgreSQL : un **service** `postgres:17.12-trixie`, la même image qu'en développement. GitHub le démarre avant les étapes, attend que `pg_isready` réponde, puis le supprime à la fin.
+
+Il n'y a pas de `.env` : `ci.yml` donne lui-même `HOST`, `PORT` et `DATABASE_URL`. Le mot de passe (`ci-only`) est faux, et écrit en clair exprès : la base est vide, jetable, et joignable seulement depuis la machine du passage. Comme en local, `vitest.config.ts` ajoute `_test` au nom de la base : les tests tournent sur `boutique_test`.
+
+### La sécurité du workflow
+
+- **`permissions: contents: read`** : le jeton du workflow peut lire le dépôt, rien d'autre.
+- **Actions fixées par leur code de commit** (`actions/checkout@3d3c42e…`, suivi de `# v7.0.1` en commentaire) : une étiquette comme `v7` peut être déplacée vers un autre code, un code de commit non.
+- **`persist-credentials: false`** : `checkout` ne laisse pas le jeton d'accès sur la machine. Le workflow ne pousse rien.
+- **Aucun secret, aucun déploiement automatique** : ni clé SSH ni adresse du serveur dans GitHub. La mise en ligne reste manuelle (section 10, « Mettre le site à jour »).
+- **`timeout-minutes: 10`** : une tâche bloquée s'arrête au bout de 10 minutes, au lieu de 6 heures.
+- **Versions fixées** : Node `24.23.0`, comme les images Docker ; PostgreSQL `17.12` ; machines `ubuntu-24.04`. Le serveur est en 26.04, mais actionlint 1.7.12 ne connaît pas encore l'étiquette `ubuntu-26.04`. Node et PostgreSQL étant fixés, la version d'Ubuntu compte peu ici.
+
+### Vérifier avant de pousser
+
+```bash
+# depuis boutique/
+docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12   # n'affiche rien si ci.yml est valide
+npm run format:check                                                 # Prettier vérifie aussi ci.yml
+```
+
+En YAML, le décalage dit ce qui est rangé dans quoi : 2 espaces par niveau, jamais de tabulation. Un décalage faux change le sens du fichier ; actionlint le repère.
+
+### Quand le passage est rouge
+
+Onglet **Actions** du dépôt → le passage en rouge → la tâche en rouge → l'étape marquée en échec. Son journal montre la même erreur que la commande lancée en local.
+
+### Pas encore
+
+- **`npm audit`** : après le commit qui corrige `cross-spawn`, à partir du 8 décembre 2026.
+- **Les tests du front** : les fonctions de `src/utils` n'en ont pas encore.
+- **La construction des images Docker** : le workflow ne la vérifie pas. Elle a lieu à chaque mise à jour du serveur (`docker compose up -d --build`).
+
+---
+
+## 12. Bonnes pratiques
 
 ### Appliquées
 
@@ -577,6 +629,7 @@ docker compose ps -a                  # db, api, front (healthy), migrate Exited
 - **Serveur en ligne fermé à clé :** SSH par clé seulement, sans `root` ; pare-feu limité à 22, 80 et 443 ; mises à jour de sécurité automatiques ; empreinte du serveur vérifiée hors SSH.
 - **HTTPS automatique** avec Caddy, et redirection de `http://` vers `https://`.
 - **Secrets du serveur générés sur le serveur**, jamais affichés ni copiés ailleurs.
+- **Intégration continue :** chaque push est revérifié sur une machine neuve (format, lint, builds, tests sur une base jetable), avec un jeton en lecture seule, des actions fixées par leur code de commit, et aucun secret.
 - **API joignable seulement depuis la machine** en développement (`HOST=127.0.0.1`).
 - **Chaque état est prévu dans le front :** chargement, erreur, catalogue vide, recherche sans résultat. Une erreur de l'API ne vide jamais le panier.
 - **Une seule demande des produits**, dans `App`, pour toutes les pages.
@@ -590,7 +643,7 @@ docker compose ps -a                  # db, api, front (healthy), migrate Exited
 
 ---
 
-## 12. Feuille de route
+## 13. Feuille de route
 
 Chaque étape met à jour ce document.
 
@@ -622,4 +675,9 @@ Chaque étape met à jour ce document.
   - [x] serveur sécurisé : clé SSH, pare-feu, mises à jour automatiques
   - [x] Docker, puis la boutique en production
   - [x] nom de domaine, zone DNS, Caddy et HTTPS
-- [ ] **11. Plus tard** : les commandes (`POST /api/orders`, total calculé par le serveur, transaction), l'intégration continue (GitHub Actions), puis le contrôle final et la version 1.0.0
+- [x] **11. L'intégration continue** : GitHub Actions, à chaque push sur `main` et à chaque _pull request_
+  - [x] tâche `Front` : format, lint, build
+  - [x] tâche `API` : PostgreSQL jetable, client Prisma, types, build, tests
+  - [x] jeton en lecture seule, actions fixées, aucun secret, aucun déploiement automatique
+  - [x] badge dans le README
+- [ ] **12. Plus tard** : `npm audit` dans l'intégration continue (après le correctif de `cross-spawn`), les commandes (`POST /api/orders`, total calculé par le serveur, transaction), les en-têtes de sécurité du front, puis le contrôle final et la version 1.0.0

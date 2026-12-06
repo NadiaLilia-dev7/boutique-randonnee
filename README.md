@@ -1,5 +1,7 @@
 # Boutique
 
+[![Intégration continue](https://github.com/NadiaLilia-dev7/boutique-randonnee/actions/workflows/ci.yml/badge.svg)](https://github.com/NadiaLilia-dev7/boutique-randonnee/actions/workflows/ci.yml)
+
 Boutique en ligne de matériel de randonnée : un front React, TypeScript et Tailwind CSS, et une API Express qui lit les produits dans une base PostgreSQL. Le tout se lance avec Docker Compose.
 
 **La boutique en ligne : [https://boutique.ghnadia.fr](https://boutique.ghnadia.fr)**
@@ -33,6 +35,7 @@ Le suivi des fonctionnalités est détaillé dans le [cahier des charges](./CAHI
 - Un serveur privé virtuel (VPS) sous Ubuntu, pour la mise en ligne
 - Vitest et Supertest pour les tests de l'API
 - oxlint et Prettier
+- GitHub Actions pour l'intégration continue
 
 ## Choix techniques
 
@@ -68,6 +71,7 @@ Dockerfile                    image du front
 nginx.conf                    réglages de nginx, pour la production
 docker-compose.yml            les quatre services : db, migrate, api, front
 docker-compose.override.yml   le mode développement
+.github/workflows/ci.yml      l'intégration continue (GitHub Actions)
 ```
 
 Le fonctionnement complet est décrit dans [l'architecture](./docs/ARCHITECTURE.md).
@@ -170,6 +174,8 @@ npm install
 npm run db:generate
 npm test
 ```
+
+À chaque push sur `main`, GitHub Actions refait toutes ces vérifications sur une machine neuve : le format, le lint et le build du front, puis les types, le build et les tests de l'API, avec sa propre base PostgreSQL. Le résultat s'affiche sur le badge, en haut de cette page.
 
 ## Scripts
 
