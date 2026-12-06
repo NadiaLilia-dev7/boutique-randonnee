@@ -9,7 +9,7 @@ beforeEach(async () => {
     throw new Error("Tests stopped: this is not a test database");
   }
 
-  await prisma.$executeRaw`TRUNCATE products RESTART IDENTITY`;
+  await prisma.$executeRaw`TRUNCATE products, orders, order_items RESTART IDENTITY`;
 });
 
 afterAll(async () => {

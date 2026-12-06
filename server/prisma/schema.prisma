@@ -8,10 +8,33 @@ datasource db {
 }
 
 model Product {
-  id           Int    @id @default(autoincrement())
+  id           Int         @id @default(autoincrement())
   name         String
-  priceInCents Int    @map("price_in_cents")
+  priceInCents Int         @map("price_in_cents")
   image        String
+  orderItems   OrderItem[]
 
   @@map("products")
+}
+
+model Order {
+  id           Int         @id @default(autoincrement())
+  createdAt    DateTime    @default(now()) @map("created_at")
+  totalInCents Int         @map("total_in_cents")
+  items        OrderItem[]
+
+  @@map("orders")
+}
+
+model OrderItem {
+  id               Int     @id @default(autoincrement())
+  orderId          Int     @map("order_id")
+  productId        Int     @map("product_id")
+  quantity         Int
+  unitPriceInCents Int     @map("unit_price_in_cents")
+  order            Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product          Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@unique([orderId, productId])
+  @@map("order_items")
 }
