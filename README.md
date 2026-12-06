@@ -175,7 +175,7 @@ npm run db:generate
 npm test
 ```
 
-À chaque push sur `main`, GitHub Actions refait toutes ces vérifications sur une machine neuve : le format, le lint et le build du front, puis les types, le build et les tests de l'API, avec sa propre base PostgreSQL. Le résultat s'affiche sur le badge, en haut de cette page.
+À chaque push sur `main`, GitHub Actions refait toutes ces vérifications sur une machine neuve : les failles connues des bibliothèques (`npm audit`), le format, le lint et le build du front, puis les types, le build et les tests de l'API, avec sa propre base PostgreSQL. Le résultat s'affiche sur le badge, en haut de cette page.
 
 ## Scripts
 

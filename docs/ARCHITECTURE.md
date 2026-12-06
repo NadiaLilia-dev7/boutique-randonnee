@@ -365,11 +365,11 @@ npx prisma migrate status                            # compare les migrations du
 - Prisma peut afficher un cadre qui propose `prisma@latest` : à ignorer, pour la même raison.
 - **Version de Prisma :** sur npm, le tag `latest` de `prisma` pointe vers une version candidate (`8.0.0-rc`). On installe la dernière version stable de la série 7, en version exacte. `prisma`, `@prisma/client` et `@prisma/adapter-pg` restent dans la même version.
 - **Faille connue :** `prisma@7.10.1` dépend, par `@prisma/config`, de `effect@3.20.0`, qui a une faille de gravité haute ([GHSA-7589-6fvf-x4pw](https://github.com/advisories/GHSA-7589-6fvf-x4pw), expression régulière trop lente). La correction proposée par `npm audit fix --force` ferait redescendre Prisma à la version 6 : refusée. ✅ `effect@3.22.5`, corrigée, est forcée avec `"overrides"` dans `server/package.json`, ajouté avant l'installation de Prisma : `npm ls effect` affiche `effect@3.22.5 overridden`, et `npm audit` ne signale plus cette faille. La validation du schéma, la génération du client, les migrations et le _seed_ fonctionnent avec cette version. **Quand le retirer :** dès qu'une version stable de Prisma dépend d'une version corrigée d'`effect`. À vérifier à chaque mise à jour de Prisma avec `npm ls effect` puis `npm audit`.
+- **Faille `cross-spawn@7.0.6`** (critique, Windows seulement) : elle venait d'un outil de développement de Prisma (`prisma` → `@prisma/dev` → `foreground-child`), absent de l'image de production. Ses correctifs, de 7.1.0 à 8.0.0, ont été publiés en moins de 11 heures, les 28 et 29 novembre 2026 : on a attendu quelques jours avant d'en adopter un. ✅ Le 6 décembre 2026, `npm audit fix`, dans un commit à part, a seulement changé `cross-spawn` en 7.1.2 dans `server/package-lock.json`. Les 14 tests passent, et le conteneur `api` reconstruit a bien la 7.1.2.
 
 ### ⏳ À ne pas oublier
 
 - **`prisma generate` échoue si `DATABASE_URL` est absente**, parce que `prisma.config.ts` la demande avec `env(…)`, alors que la génération ne se connecte pas à la base. Réglé dans l'image Docker, et dans l'intégration continue, où `ci.yml` donne la variable.
-- **Faille `cross-spawn@7.0.6`** (critique, Windows seulement) : elle vient d'un outil de développement de Prisma, absent de l'image de production. Le correctif est très récent : `npm audit fix` dans `server/`, dans un commit à part, à partir du 8 décembre 2026. Ensuite seulement, ajouter `npm audit` à l'intégration continue.
 - **Version de Caddy** (`2.11.9`), écrite dans `~/apps/caddy/compose.yaml`, sur le serveur : à mettre à jour à la main, comme celles des autres images.
 - **Version de Node** (`24.23.0`), écrite cinq fois : deux dans `server/Dockerfile` et une dans `Dockerfile` (`24.23.0-trixie-slim`), deux dans `.github/workflows/ci.yml`. À mettre à jour à la main, partout.
 - **Version de PostgreSQL** (`17.12-trixie`), écrite deux fois : dans `docker-compose.yml` et dans `ci.yml`.
@@ -556,10 +556,10 @@ docker compose ps -a                  # db, api, front (healthy), migrate Exited
 
 À chaque push sur `main`, et à chaque _pull request_, GitHub Actions lance `.github/workflows/ci.yml` sur des machines neuves. Rien n'y est installé d'avance : le projet est installé depuis `package-lock.json`, comme sur un nouvel ordinateur. Le résultat s'affiche dans l'onglet **Actions** du dépôt, et sur le badge en haut du README.
 
-| Tâche   | Où             | Étapes, dans l'ordre                                                              |
-| ------- | -------------- | --------------------------------------------------------------------------------- |
-| `Front` | à la racine    | `npm ci`, `npm run format:check`, `npm run lint`, `npm run build`                 |
-| `API`   | dans `server/` | `npm ci`, `npm run db:generate`, `npm run typecheck`, `npm run build`, `npm test` |
+| Tâche   | Où             | Étapes, dans l'ordre                                                                                              |
+| ------- | -------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `Front` | à la racine    | `npm ci`, `npm audit --audit-level=high`, `npm run format:check`, `npm run lint`, `npm run build`                 |
+| `API`   | dans `server/` | `npm ci`, `npm audit --audit-level=high`, `npm run db:generate`, `npm run typecheck`, `npm run build`, `npm test` |
 
 Les deux tâches tournent en même temps, chacune sur sa machine. Une étape qui échoue arrête sa tâche, et le passage devient rouge.
 
@@ -575,6 +575,7 @@ Il n'y a pas de `.env` : `ci.yml` donne lui-même `HOST`, `PORT` et `DATABASE_UR
 - **Actions fixées par leur code de commit** (`actions/checkout@3d3c42e…`, suivi de `# v7.0.1` en commentaire) : une étiquette comme `v7` peut être déplacée vers un autre code, un code de commit non.
 - **`persist-credentials: false`** : `checkout` ne laisse pas le jeton d'accès sur la machine. Le workflow ne pousse rien.
 - **Aucun secret, aucun déploiement automatique** : ni clé SSH ni adresse du serveur dans GitHub. La mise en ligne reste manuelle (section 10, « Mettre le site à jour »).
+- **`npm audit --audit-level=high`**, dans les deux tâches : le passage devient rouge si une faille haute ou critique est connue dans une bibliothèque, même sans changement du code. Les failles faibles ou moyennes s'affichent dans le journal, sans bloquer.
 - **`timeout-minutes: 10`** : une tâche bloquée s'arrête au bout de 10 minutes, au lieu de 6 heures.
 - **Versions fixées** : Node `24.23.0`, comme les images Docker ; PostgreSQL `17.12` ; machines `ubuntu-24.04`. Le serveur est en 26.04, mais actionlint 1.7.12 ne connaît pas encore l'étiquette `ubuntu-26.04`. Node et PostgreSQL étant fixés, la version d'Ubuntu compte peu ici.
 
@@ -594,7 +595,6 @@ Onglet **Actions** du dépôt → le passage en rouge → la tâche en rouge →
 
 ### Pas encore
 
-- **`npm audit`** : après le commit qui corrige `cross-spawn`, à partir du 8 décembre 2026.
 - **Les tests du front** : les fonctions de `src/utils` n'en ont pas encore.
 - **La construction des images Docker** : le workflow ne la vérifie pas. Elle a lieu à chaque mise à jour du serveur (`docker compose up -d --build`).
 
@@ -629,7 +629,7 @@ Onglet **Actions** du dépôt → le passage en rouge → la tâche en rouge →
 - **Serveur en ligne fermé à clé :** SSH par clé seulement, sans `root` ; pare-feu limité à 22, 80 et 443 ; mises à jour de sécurité automatiques ; empreinte du serveur vérifiée hors SSH.
 - **HTTPS automatique** avec Caddy, et redirection de `http://` vers `https://`.
 - **Secrets du serveur générés sur le serveur**, jamais affichés ni copiés ailleurs.
-- **Intégration continue :** chaque push est revérifié sur une machine neuve (format, lint, builds, tests sur une base jetable), avec un jeton en lecture seule, des actions fixées par leur code de commit, et aucun secret.
+- **Intégration continue :** chaque push est revérifié sur une machine neuve (failles connues, format, lint, builds, tests sur une base jetable), avec un jeton en lecture seule, des actions fixées par leur code de commit, et aucun secret.
 - **API joignable seulement depuis la machine** en développement (`HOST=127.0.0.1`).
 - **Chaque état est prévu dans le front :** chargement, erreur, catalogue vide, recherche sans résultat. Une erreur de l'API ne vide jamais le panier.
 - **Une seule demande des produits**, dans `App`, pour toutes les pages.
@@ -680,4 +680,5 @@ Chaque étape met à jour ce document.
   - [x] tâche `API` : PostgreSQL jetable, client Prisma, types, build, tests
   - [x] jeton en lecture seule, actions fixées, aucun secret, aucun déploiement automatique
   - [x] badge dans le README
-- [ ] **12. Plus tard** : `npm audit` dans l'intégration continue (après le correctif de `cross-spawn`), les commandes (`POST /api/orders`, total calculé par le serveur, transaction), les en-têtes de sécurité du front, puis le contrôle final et la version 1.0.0
+  - [x] `npm audit` dans les deux tâches, après le correctif de `cross-spawn`
+- [ ] **12. Plus tard** : les commandes (`POST /api/orders`, total calculé par le serveur, transaction), les en-têtes de sécurité du front, puis le contrôle final et la version 1.0.0

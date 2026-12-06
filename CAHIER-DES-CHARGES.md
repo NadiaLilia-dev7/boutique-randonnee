@@ -69,6 +69,7 @@ Docker Compose les lance dans le bon ordre. Chaque service a son conteneur : il 
 - Configuration vérifiée au démarrage
 - Erreurs sans détail interne pour le visiteur
 - Conteneurs de l'API et du site lancés sans droits d'administration
+- Bibliothèques comparées aux failles connues à chaque envoi sur GitHub (`npm audit`)
 
 ### Scalable
 
