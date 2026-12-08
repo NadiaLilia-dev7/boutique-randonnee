@@ -1,9 +1,11 @@
 import { Link } from "react-router";
 import type { ProductsStatus } from "../hooks/useProducts";
 import type { CartItem } from "../types/cart";
+import type { OrderStatus } from "../types/order";
 import type { Product } from "../types/product";
 import { getCartTotal, getLineTotal } from "../utils/cart";
 import { formatPrice } from "../utils/formatPrice";
+import OrderButton from "./OrderButton";
 import StatusMessage from "./StatusMessage";
 
 interface CartProps {
@@ -11,9 +13,18 @@ interface CartProps {
   products: Product[];
   status: ProductsStatus;
   onRemoveFromCart: (productId: number) => void;
+  orderStatus: OrderStatus;
+  onOrder: () => void;
 }
 
-function Cart({ cart, products, status, onRemoveFromCart }: CartProps) {
+function Cart({
+  cart,
+  products,
+  status,
+  onRemoveFromCart,
+  orderStatus,
+  onOrder,
+}: CartProps) {
   if (cart.length === 0) {
     return (
       <div className="mt-8 text-center">
@@ -33,6 +44,9 @@ function Cart({ cart, products, status, onRemoveFromCart }: CartProps) {
   }
 
   const total = getCartTotal(cart, products);
+  const hasUnavailableProduct = cart.some(
+    (item) => !products.some((product) => product.id === item.productId),
+  );
 
   return (
     <>
@@ -96,6 +110,11 @@ function Cart({ cart, products, status, onRemoveFromCart }: CartProps) {
           {formatPrice(total)}
         </p>
       </div>
+      <OrderButton
+        orderStatus={orderStatus}
+        hasUnavailableProduct={hasUnavailableProduct}
+        onOrder={onOrder}
+      />
     </>
   );
 }

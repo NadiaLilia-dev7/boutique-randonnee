@@ -24,6 +24,10 @@ function App() {
     setCart(removeItemFromCart(cart, productId));
   }
 
+  function clearCart() {
+    setCart([]);
+  }
+
   const cartCount = getCartCount(cart);
 
   return (
@@ -49,6 +53,7 @@ function App() {
                 products={products}
                 status={status}
                 onRemoveFromCart={removeFromCart}
+                onClearCart={clearCart}
               />
             }
           />
